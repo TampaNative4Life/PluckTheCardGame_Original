@@ -1,21 +1,37 @@
 // =========================================================
-// CHANGE LOG
-// 2026-06-09
+// FILE: docs/js/demo2.js
+// CHANGE DATE: 2026-12-26 13:32:09 EST (UTC-0500)
+// ACTION: Full file replacement | Arena Recovery, Task 3
+// BASELINE: 7a46c88e (engine), 0a53e05b (Arena HTML)
 //
-// FILE
-// docs/js/demo2.js
+// ISSUE:
+// Back restored a trick but froze when an AI was the restored
+// leader. A fourth card could be played before trick resolution.
 //
-// ACTION
-// Full file replacement.
+// ROOT CAUSE:
+// Back canceled the active AI timer without scheduling a new turn.
+// Card entry did not enforce phase, turn, one play per player,
+// maximum three cards, or protection against stale click handlers.
+// Queued engine/advance/next-hand timers were not tracked.
 //
-// ISSUE
-// Full file replacement.
+// FIX:
+// - Restart the engine after restoring the current trick.
+// - Validate ALL card plays before mutating any hand or turn.
+// - Disable invalid/out-of-turn card buttons and reject stale clicks.
+// - Prevent duplicate resolution and block plays during resolution.
+// - Track and cancel PLAY-phase timers when resetting or restoring.
+// - Display RESOLVING TRICK instead of an actionable turn when full.
 //
-// ROOT CAUSE
-// Full file replacement.
+// LINE COUNT:
+// Old: 2635
+// New: 2712
+// Difference: +77 (turn protection and timer tracking added).
 //
-// FIX
-// • Full file replacement.
+// UNTOUCHED:
+// All HTML, CSS and Practice files; deck, pick/dealer order, quotas,
+// trump and follow-suit rules, pluck rules, AI strategy, scoring,
+// match thresholds, game-over and completed-trick review rules.
+// Non-PLAY phase timing and existing pick behavior remain unchanged.
 // =========================================================
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -328,18 +344,36 @@ document.addEventListener("DOMContentLoaded", () => {
   let lastDealtDeck = null;
   let pendingAITimeout = null;
   let pendingResolveTimeout = null;
+  let pendingEngineKick = null;
+  let pendingTrickAdvance = null;
+  let pendingNextHand = null;
   let currentTrickSnapshot = null;
   let completedTrickLog = [];
 
   function clearPendingAIAction() {
-    if (pendingAITimeout) {
+    if (pendingAITimeout !== null) {
       clearTimeout(pendingAITimeout);
       pendingAITimeout = null;
     }
 
-    if (pendingResolveTimeout) {
+    if (pendingResolveTimeout !== null) {
       clearTimeout(pendingResolveTimeout);
       pendingResolveTimeout = null;
+    }
+
+    if (pendingEngineKick !== null) {
+      clearTimeout(pendingEngineKick);
+      pendingEngineKick = null;
+    }
+
+    if (pendingTrickAdvance !== null) {
+      clearTimeout(pendingTrickAdvance);
+      pendingTrickAdvance = null;
+    }
+
+    if (pendingNextHand !== null) {
+      clearTimeout(pendingNextHand);
+      pendingNextHand = null;
     }
 
     engineBusy = false;
@@ -408,6 +442,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     msg("Back successful. Current trick restored.");
     renderAll();
+
+    // The restored lead may belong to an AI. Restart its turn;
+    // the engine waits without playing if the lead belongs to YOU.
+    engineKick();
   }
 
   // ---------- match state ----------
@@ -953,7 +991,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     if (turnBannerEl) {
       const who = phase === "PLAY"
-        ? (turnIndex === 2 ? "YOUR TURN" : `${players[turnIndex].id} TURN`)
+        ? (trick.length === 3 ? "RESOLVING TRICK" :
+          (currentTrickSnapshot === null ? "HAND COMPLETE" :
+          (turnIndex === 2 ? "YOUR TURN" : `${players[turnIndex].id} TURN`)))
         : phase === "GAME_OVER"
           ? "MATCH COMPLETE"
           : "—";
@@ -1063,6 +1103,17 @@ document.addEventListener("DOMContentLoaded", () => {
     return "That play is not allowed.";
   }
 
+  function canPlayTurn(pi) {
+    return phase === "PLAY" &&
+      !gameOverTriggered &&
+      currentTrickSnapshot !== null &&
+      pendingTrickAdvance === null &&
+      pendingNextHand === null &&
+      trick.length < 3 &&
+      turnIndex === pi &&
+      !trick.some(t => t.playerIndex === pi);
+  }
+
   function renderHand() {
     youHandEl.innerHTML = "";
 
@@ -1081,22 +1132,28 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
 
-    const yourTurn = phase === "PLAY" && turnIndex === 2 && !gameOverTriggered;
+    const yourTurn = canPlayTurn(2);
     const legal = yourTurn ? legalCardsFor(2) : [];
 
     for (const item of mapped) {
-      const visuallyDisabled = yourTurn && !legal.includes(item.realIdx);
+      const mayPlay = yourTurn && legal.includes(item.realIdx);
+      const visuallyDisabled = (phase === "PLAY" && turnIndex === 2) && !mayPlay;
       const cardEl = makeMiniCard(item.cardStr, visuallyDisabled);
+      cardEl.disabled = !mayPlay;
 
-      if (yourTurn && legal.includes(item.realIdx)) {
+      if (mayPlay) {
         cardEl.addEventListener("click", () => {
+          // Ignore a queued click from an earlier rendering or trick.
+          if (!canPlayTurn(2) || !youHandEl.contains(cardEl)) return;
+          if (players[2].hand[item.realIdx] !== item.cardStr) return;
+
           const legalNow = legalCardsFor(2);
           if (!legalNow.includes(item.realIdx)) {
             msg(illegalReason(2, item.cardStr));
             return;
           }
-          playCard(2, item.realIdx);
-          engineKick();
+
+          if (playCard(2, item.realIdx)) engineKick();
         }, { once: true });
       }
 
@@ -1676,12 +1733,18 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function playCard(pi, handIdx) {
+    // Validate both human and AI plays at the engine boundary,
+    // before any cards or turn state can be changed.
+    if (!canPlayTurn(pi)) return false;
+    if (!Number.isInteger(handIdx) ||
+        handIdx < 0 || handIdx >= players[pi].hand.length ||
+        !legalCardsFor(pi).includes(handIdx)) return false;
+
     if (trick.length === 0) {
       saveCurrentTrickSnapshot();
     }
 
     const cardStr = players[pi].hand.splice(handIdx, 1)[0];
-    if (!cardStr) return;
 
     if (trick.length === 0) setLeadSuitFromFirst(cardStr);
 
@@ -1690,6 +1753,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     turnIndex = (turnIndex + 1) % 3;
     renderAll();
+    return true;
   }
 
   function evaluateTrickWinner() {
@@ -2314,8 +2378,9 @@ document.addEventListener("DOMContentLoaded", () => {
     msg(summary);
     renderAll();
 
-    setTimeout(() => {
-      if (gameOverTriggered) return;
+    pendingNextHand = setTimeout(() => {
+      pendingNextHand = null;
+      if (gameOverTriggered || phase !== "PLAY") return;
       rotateDealerLeft();
       toDeal();
       engineKick();
@@ -2323,6 +2388,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function resolveTrick() {
+    if (phase !== "PLAY" || gameOverTriggered ||
+        currentTrickSnapshot === null || trick.length !== 3 ||
+        new Set(trick.map(t => t.playerIndex)).size !== 3) return;
+
+    // A resolved trick cannot be restored or scored a second time.
     clearCurrentTrickSnapshot();
 
     const winner = evaluateTrickWinner();
@@ -2338,7 +2408,10 @@ document.addEventListener("DOMContentLoaded", () => {
     msg(`${players[winner].id} wins the trick.`);
     renderAll();
 
-    setTimeout(() => {
+    pendingTrickAdvance = setTimeout(() => {
+      pendingTrickAdvance = null;
+      if (gameOverTriggered || phase !== "PLAY") return;
+
       trick = [];
       leadSuit = null;
       turnIndex = winner;
@@ -2357,16 +2430,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ---------- engine ----------
   function engineStep() {
-    if (gameOverTriggered) return;
-    if (engineBusy) return;
+    if (gameOverTriggered || phase !== "PLAY" ||
+        currentTrickSnapshot === null || engineBusy ||
+        pendingTrickAdvance !== null || pendingNextHand !== null) return;
     engineBusy = true;
 
     try {
-      if (phase !== "PLAY") {
-        engineBusy = false;
-        return;
-      }
-
       if (trick.length === 3) {
         pendingResolveTimeout = setTimeout(() => {
           pendingResolveTimeout = null;
@@ -2381,7 +2450,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
           }
 
-          if (trick.length !== 3) {
+          if (trick.length !== 3 || currentTrickSnapshot === null) {
             engineBusy = false;
             return;
           }
@@ -2407,15 +2476,16 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
           }
 
-          if (turnIndex !== pi) {
+          if (!canPlayTurn(pi)) {
             engineBusy = false;
             return;
           }
 
           const idx = aiChooseIndex(pi);
-          playCard(pi, idx);
+          const played = playCard(pi, idx);
           engineBusy = false;
-          engineKick();
+          if (played) engineKick();
+          else fail(`Invalid AI play rejected for ${players[pi].id}.`);
         }, AI_DELAY);
         return;
       }
@@ -2428,8 +2498,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function engineKick() {
-    if (gameOverTriggered) return;
-    setTimeout(engineStep, 0);
+    if (gameOverTriggered || phase !== "PLAY" ||
+        currentTrickSnapshot === null || engineBusy ||
+        pendingEngineKick !== null ||
+        pendingTrickAdvance !== null || pendingNextHand !== null) return;
+
+    pendingEngineKick = setTimeout(() => {
+      pendingEngineKick = null;
+      engineStep();
+    }, 0);
   }
 
   // ---------- reset ----------
