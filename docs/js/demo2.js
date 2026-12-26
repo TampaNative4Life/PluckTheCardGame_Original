@@ -1,5 +1,36 @@
 // =========================================================
 // FILE: docs/js/demo2.js
+// CHANGE DATE: 2026-12-26 14:56:52 EST (UTC-0500)
+// ACTION: Full file replacement | Pluck Rules Recovery, Task 5
+// BASELINE: 355e78fc (Task 4 verified main)
+// ISSUE / ROOT CAUSE:
+// Repeated dealer-pick cards; pluck order interleaved victims;
+// opponent-hand lookahead and repeated suits distorted blind plucks;
+// overlapping pluck actions could advance the queue prematurely;
+// tied match leaders were selected using secondary criteria.
+//
+// FIX:
+// Single dealer-pick deck; complete each victim's plucks in order.
+// Dealer-first/leftward tie priority retained for plucks.
+// Blind choices for humans and AI, including lost void attempts;
+// one attempted suit per ordered player pair per hand.
+// Guard stale pluck controls and serialize existing pluck timers.
+// At the threshold, tied highest differentials continue complete
+// hands with all three seats, normal rotation, and cumulative totals.
+//
+// LINE COUNT:
+// Old: 2712
+// New: 2736
+// Difference: +24 (rule guards, targeted logic and audit header).
+//
+// UNTOUCHED:
+// All HTML/CSS, Practice markup, Task 3 Back/trick protections,
+// deck composition, 7-6-4 quotas, trump/follow-suit/trick rules,
+// match limit choices, non-pluck AI strategy and layout.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/demo2.js
 // CHANGE DATE: 2026-12-26 13:32:09 EST (UTC-0500)
 // ACTION: Full file replacement | Arena Recovery, Task 3
 // BASELINE: 7a46c88e (engine), 0a53e05b (Arena HTML)
@@ -347,10 +378,23 @@ document.addEventListener("DOMContentLoaded", () => {
   let pendingEngineKick = null;
   let pendingTrickAdvance = null;
   let pendingNextHand = null;
+  let pendingPluckTimeout = null;
+  let pluckEventBusy = false;
+  let pendingPhaseTimeout = null;
   let currentTrickSnapshot = null;
   let completedTrickLog = [];
 
   function clearPendingAIAction() {
+    if (pendingPluckTimeout !== null) {
+      clearTimeout(pendingPluckTimeout);
+      pendingPluckTimeout = null;
+    }
+    pluckEventBusy = false;
+    if (pendingPhaseTimeout !== null) {
+      clearTimeout(pendingPhaseTimeout);
+      pendingPhaseTimeout = null;
+    }
+
     if (pendingAITimeout !== null) {
       clearTimeout(pendingAITimeout);
       pendingAITimeout = null;
@@ -481,36 +525,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     if (gameLengthHintEl) {
-      gameLengthHintEl.textContent = `Game ends when a player reaches ${GAME_THRESHOLD} plucks against.`;
+      gameLengthHintEl.textContent = `Game ends when a player reaches ${GAME_THRESHOLD} plucks against and there is an outright winner. Ties play another hand.`;
     }
   }
 
   function getWinnerIndex() {
-    let winner = 0;
-    let bestDiff = playerDiff(0);
-    let bestAgainst = gameTotals[0].against;
-    let bestEarned = gameTotals[0].earned;
-
-    for (let i = 1; i < 3; i++) {
-      const diff = playerDiff(i);
-      const against = gameTotals[i].against;
-      const earned = gameTotals[i].earned;
-
-      if (
-        diff > bestDiff ||
-        (diff === bestDiff && against < bestAgainst) ||
-        (diff === bestDiff && against === bestAgainst && earned > bestEarned)
-      ) {
-        winner = i;
-        bestDiff = diff;
-        bestAgainst = against;
-        bestEarned = earned;
-      }
-    }
-    return winner;
+    const bestDiff = Math.max(...gameTotals.map((_, i) => playerDiff(i)));
+    const leaders = [0, 1, 2].filter(i => playerDiff(i) === bestDiff);
+    return leaders.length === 1 ? leaders[0] : null;
   }
 
-  function showGameOver(loserIndex) {
+  function showGameOver(winnerIndex, thresholdPlayers) {
     gameOverTriggered = true;
     clearPendingAIAction();
     phase = "GAME_OVER";
@@ -522,11 +547,11 @@ document.addEventListener("DOMContentLoaded", () => {
     show(trumpPanelEl, false);
     hidePluckEvent();
 
-    const winnerIndex = getWinnerIndex();
+    const thresholdNames = thresholdPlayers.map(i => players[i].id).join(", ");
 
     if (!gameOverModalEl || !gameOverBodyEl || !gameOverFooterEl || !gameOverThresholdEl) {
       msg(
-        `Game Over. ${players[loserIndex].id} reached ${GAME_THRESHOLD} plucks against. ` +
+        `Game Over. Threshold reached by: ${thresholdNames}. ` +
         `Winner: ${players[winnerIndex].id}.`
       );
       return;
@@ -541,12 +566,13 @@ document.addEventListener("DOMContentLoaded", () => {
     gameOverBodyEl.appendChild(winnerLine);
 
     for (let i = 0; i < 3; i++) {
+      const out = i !== winnerIndex && thresholdPlayers.includes(i);
       const row = document.createElement("div");
-      row.className = "playerRow" + (i === loserIndex ? " loser" : "");
+      row.className = "playerRow" + (out ? " loser" : "");
 
       const name = document.createElement("div");
       name.className = "playerName";
-      name.textContent = players[i].id + (i === loserIndex ? " OUT" : "");
+      name.textContent = players[i].id + (out ? " OUT" : "");
 
       const stats = document.createElement("div");
       stats.className = "playerStats";
@@ -559,19 +585,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     gameOverFooterEl.textContent =
-      `${players[loserIndex].id} reached ${GAME_THRESHOLD} and leaves the table.`;
+      `Threshold reached: ${thresholdNames}. Winner: ${players[winnerIndex].id}.`;
 
     gameOverModalEl.style.display = "flex";
   }
 
   function checkGameOver() {
-    for (let i = 0; i < 3; i++) {
-      if (gameTotals[i].against >= GAME_THRESHOLD) {
-        showGameOver(i);
-        return true;
-      }
-    }
-    return false;
+    const thresholdPlayers = [0, 1, 2].filter(i => gameTotals[i].against >= GAME_THRESHOLD);
+    if (!thresholdPlayers.length) return false;
+    const winnerIndex = getWinnerIndex();
+    // All three remain at the table when the highest differential ties.
+    // Totals are cumulative, so the threshold remains reached until an
+    // entire additional hand produces one outright leader.
+    if (winnerIndex === null) return false;
+    showGameOver(winnerIndex, thresholdPlayers);
+    return true;
   }
 
   // ---------- position helpers ----------
@@ -815,17 +843,28 @@ document.addEventListener("DOMContentLoaded", () => {
     };
   }
 
-  function completePluckResolution(pluckerI, pluckeeI, suit, res) {
-    const base = describePluckResult(pluckerI, pluckeeI, res);
-    const eventData = buildPluckEventData(pluckerI, pluckeeI, suit, res);
+  function scheduleAIPluck(delay) {
+    if (phase !== "PLUCK" || gameOverTriggered || pluckEventBusy ||
+        pendingPluckTimeout !== null || !pluckQueue.length ||
+        pluckQueue[0].pluckerIndex === 2) return;
+    pendingPluckTimeout = setTimeout(() => {
+      pendingPluckTimeout = null;
+      runOnePluck();
+    }, delay);
+  }
 
-    msg(composeMsg(base));
-    showPluckEvent(eventData);
+  function completePluckResolution(pluckerI, pluckeeI, suit, res) {
+    // Manual confirmation and automatic AI actions share a single timer.
+    if (pendingPluckTimeout !== null) clearTimeout(pendingPluckTimeout);
+    pluckEventBusy = true;
+    msg(composeMsg(describePluckResult(pluckerI, pluckeeI, res)));
+    showPluckEvent(buildPluckEventData(pluckerI, pluckeeI, suit, res));
     renderAll();
 
-    setTimeout(() => {
-      if (gameOverTriggered) return;
-
+    pendingPluckTimeout = setTimeout(() => {
+      pendingPluckTimeout = null;
+      pluckEventBusy = false;
+      if (phase !== "PLUCK" || gameOverTriggered) return;
       if (!pluckQueue.length) {
         hidePluckEvent();
         toTrumpPick();
@@ -833,20 +872,18 @@ document.addEventListener("DOMContentLoaded", () => {
         if (phase === "PLAY") engineKick();
         return;
       }
-
       renderAll();
-
-      if (phase === "PLUCK") {
-        if (!activePluck) activePluck = pluckQueue[0];
-        if (activePluck && activePluck.pluckerIndex !== 2) {
-          setTimeout(() => {
-            if (phase === "PLUCK" && !gameOverTriggered) {
-              runOnePluck();
-            }
-          }, 140);
-        }
-      }
+      scheduleAIPluck(140);
     }, PLUCK_EVENT_DELAY);
+  }
+
+  function schedulePhaseTransition(expectedPhase, action, delay) {
+    if (pendingPhaseTimeout !== null) clearTimeout(pendingPhaseTimeout);
+    pendingPhaseTimeout = setTimeout(() => {
+      pendingPhaseTimeout = null;
+      if (phase !== expectedPhase || gameOverTriggered) return;
+      action();
+    }, delay);
   }
 
   // ---------- pluck messaging ----------
@@ -1174,6 +1211,12 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderPluckStatus() {
     pluckChoicesEl.innerHTML = "";
 
+    if (pluckEventBusy) {
+      pluckStatusEl.textContent = "Resolving pluck...";
+      pluckNextBtn.disabled = true;
+      return;
+    }
+
     if (!pluckQueue.length && !activePluck) {
       pluckStatusEl.textContent = "No plucks to process.";
       pluckNextBtn.disabled = true;
@@ -1186,12 +1229,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const pluckeeI = activePluck.pluckeeIndex;
     const suits = availablePluckSuits(pluckerI, pluckeeI);
     const yourSummary = formatYourRemainingPluckSummary();
+    const entry = activePluck;
 
     if (pluckerI === 2) {
       pluckNextBtn.disabled = true;
       pluckStatusEl.textContent = yourSummary
-        ? `You are plucking ${players[pluckeeI].id}. Choose a suit. ${yourSummary}`
-        : `You are plucking ${players[pluckeeI].id}. Choose a suit.`;
+        ? `You are plucking ${players[pluckeeI].id}. Choose a suit. A failed attempt is lost. ${yourSummary}`
+        : `You are plucking ${players[pluckeeI].id}. Choose a suit. A failed attempt is lost.`;
 
       if (!suits.length) {
         const b = document.createElement("button");
@@ -1199,7 +1243,9 @@ document.addEventListener("DOMContentLoaded", () => {
         b.type = "button";
         b.textContent = "No suit available, skip";
         b.addEventListener("click", () => {
-          const res = { ok:false, reason:`You had no legal suit to pluck.` };
+          if (phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
+              pluckQueue[0] !== entry || !pluckChoicesEl.contains(b)) return;
+          const res = { ok:false, reason:`You had no unused suit to pluck. Pluck lost.` };
           pluckQueue.shift();
           activePluck = null;
           completePluckResolution(pluckerI, pluckeeI, null, res);
@@ -1215,6 +1261,9 @@ document.addEventListener("DOMContentLoaded", () => {
         b.type = "button";
         b.textContent = `${suitName(s)} • Give ${give}`;
         b.addEventListener("click", () => {
+          if (phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
+              pluckQueue[0] !== entry || !pluckChoicesEl.contains(b) ||
+              !availablePluckSuits(pluckerI, pluckeeI).includes(s)) return;
           const res = attemptPluck(pluckerI, pluckeeI, s);
           pluckQueue.shift();
           activePluck = null;
@@ -1239,11 +1288,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // ---------- pick ----------
-  function pickOneCard() {
-    const d = shuffle(makeDeck51());
-    let c = d.pop();
-    while (c === CARD_BIG_JOKER || c === CARD_LITTLE_JOKER) c = d.pop();
-    return c;
+  function drawDealerCards() {
+    // One shuffled deck, without replacement. Preserve the existing
+    // non-joker dealer-pick convention and lowest-rank tiebreak rule.
+    const deck = shuffle(makeDeck51()).filter(c => !isJoker(c));
+    return { ai2: deck.pop(), ai3: deck.pop(), you: deck.pop() };
   }
 
   function pickRankValue(cardStr) {
@@ -1266,7 +1315,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function doPick() {
-    const picks = { ai2: pickOneCard(), ai3: pickOneCard(), you: pickOneCard() };
+    const picks = drawDealerCards();
 
     renderPickCard(pickAI2El, picks.ai2);
     renderPickCard(pickAI3El, picks.ai3);
@@ -1385,16 +1434,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const earned = new Map(pluckers.map(i => [i, players[i].plucksEarned]));
     const suffered = new Map(victims.map(i => [i, players[i].plucksSuffered]));
 
+    // Both orders are fixed by entitlement/deficit, then dealer-left.
+    // Complete the current victim's assigned plucks before moving on.
     for (const plucker of pluckers) {
-      while ((earned.get(plucker) || 0) > 0) {
-        const victim = victims
-          .filter(v => (suffered.get(v) || 0) > 0)
-          .sort((a,b) => (suffered.get(b) || 0) - (suffered.get(a) || 0))[0];
-        if (victim === undefined) break;
-
-        q.push({ pluckerIndex: plucker, pluckeeIndex: victim });
-        earned.set(plucker, (earned.get(plucker) || 0) - 1);
-        suffered.set(victim, (suffered.get(victim) || 0) - 1);
+      for (const victim of victims) {
+        while ((earned.get(plucker) || 0) > 0 && (suffered.get(victim) || 0) > 0) {
+          q.push({ pluckerIndex: plucker, pluckeeIndex: victim });
+          earned.set(plucker, earned.get(plucker) - 1);
+          suffered.set(victim, suffered.get(victim) - 1);
+        }
       }
     }
     return q;
@@ -1431,53 +1479,33 @@ document.addEventListener("DOMContentLoaded", () => {
     return pluckSuitUsedByPair.get(k);
   }
 
-  function computeLegalPluckSuitsForUsedSet(pluckerI, pluckeeI, usedSet) {
-    const suits = [];
-    for (const s of SUITS) {
-      if (usedSet.has(s)) continue;
-      if (!lowestOfSuitNonJoker(pluckerI, s)) continue;
-      if (!highestOfSuitNonJoker(pluckeeI, s)) continue;
-      suits.push(s);
-    }
-    return suits;
+  function computeLegalPluckSuitsForUsedSet(pluckerI, usedSet) {
+    // The list reveals only the plucker's own cards and spent attempts.
+    return SUITS.filter(s => !usedSet.has(s) && lowestOfSuitNonJoker(pluckerI, s));
   }
 
   function availablePluckSuits(pluckerI, pluckeeI) {
-    const used = usedSuitSet(pluckerI, pluckeeI);
-
-    let suits = computeLegalPluckSuitsForUsedSet(pluckerI, pluckeeI, used);
-    if (suits.length) return suits;
-
-    if (used.size >= SUITS.length) {
-      used.clear();
-      suits = computeLegalPluckSuitsForUsedSet(pluckerI, pluckeeI, used);
-      if (suits.length) return suits;
-    }
-
-    if (used.size > 0) {
-      const resetPreview = computeLegalPluckSuitsForUsedSet(pluckerI, pluckeeI, new Set());
-      if (resetPreview.length) {
-        used.clear();
-        suits = computeLegalPluckSuitsForUsedSet(pluckerI, pluckeeI, used);
-      }
-    }
-
-    return suits;
+    return computeLegalPluckSuitsForUsedSet(pluckerI, usedSuitSet(pluckerI, pluckeeI));
   }
 
   function attemptPluck(pluckerI, pluckeeI, suit) {
+    const used = usedSuitSet(pluckerI, pluckeeI);
+    if (!SUITS.includes(suit) || used.has(suit)) {
+      return { ok:false, reason:"Invalid or already attempted suit." };
+    }
     const giveLow = lowestOfSuitNonJoker(pluckerI, suit);
     if (!giveLow) return { ok:false, reason:`Plucker has no ${suit}.` };
 
+    // Mark the attempt before looking at the recipient's hidden cards.
+    // A void is a lost pluck; failed attempts cannot be retried.
+    used.add(suit);
     const takeHigh = highestOfSuitNonJoker(pluckeeI, suit);
-    if (!takeHigh) return { ok:false, reason:`Victim has no ${suit} to return.` };
+    if (!takeHigh) return { ok:false, reason:`Victim has no ${suit} to return. Pluck lost.` };
 
     removeFromHand(pluckerI, giveLow);
     removeFromHand(pluckeeI, takeHigh);
     players[pluckerI].hand.push(takeHigh);
     players[pluckeeI].hand.push(giveLow);
-
-    usedSuitSet(pluckerI, pluckeeI).add(suit);
     return { ok:true, giveLow, takeHigh };
   }
 
@@ -1491,17 +1519,21 @@ document.addEventListener("DOMContentLoaded", () => {
     return players[pi].hand.filter(c => !isJoker(c) && c.slice(-1) === suit).length;
   }
 
-  function aiPluckSuitScore(pluckerI, pluckeeI, suit) {
+  function aiPluckSuitScore(pluckerI, suit) {
     const profile = aiProfile();
 
     const giveLow = lowestOfSuitNonJoker(pluckerI, suit);
-    const takeHigh = highestOfSuitNonJoker(pluckeeI, suit);
-
-    if (!giveLow || !takeHigh) return Number.NEGATIVE_INFINITY;
+    if (!giveLow) return Number.NEGATIVE_INFINITY;
 
     const need = players[pluckerI].quota - players[pluckerI].tricks;
     const giveVal = normalCardValue(giveLow);
-    const takeVal = normalCardValue(takeHigh);
+    // Retain the existing weighted strategy, but estimate a possible
+    // return using only cards not in the AI's own hand. Never inspect
+    // a specific victim's cards before choosing a suit.
+    const ownHand = new Set(players[pluckerI].hand);
+    const possibleReturns = makeDeck51().filter(c =>
+      !isJoker(c) && c.slice(-1) === suit && !ownHand.has(c));
+    const takeVal = Math.max(0, ...possibleReturns.map(normalCardValue));
     const ownSuitCount = suitCountNonJoker(pluckerI, suit);
 
     let score = 0;
@@ -1531,12 +1563,12 @@ document.addEventListener("DOMContentLoaded", () => {
     return score;
   }
 
-  function aiBestPluckSuit(pluckerI, pluckeeI, suits) {
+  function aiBestPluckSuit(pluckerI, suits) {
     let bestSuit = suits[0];
     let bestScore = Number.NEGATIVE_INFINITY;
 
     for (const suit of suits) {
-      const score = aiPluckSuitScore(pluckerI, pluckeeI, suit);
+      const score = aiPluckSuitScore(pluckerI, suit);
       if (score > bestScore) {
         bestScore = score;
         bestSuit = suit;
@@ -1547,13 +1579,19 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function runOnePluck() {
-    if (phase !== "PLUCK") return;
+    if (phase !== "PLUCK" || gameOverTriggered || pluckEventBusy) return;
     if (!pluckQueue.length) return;
     if (!activePluck) activePluck = pluckQueue[0];
 
     const pluckerI = activePluck.pluckerIndex;
     const pluckeeI = activePluck.pluckeeIndex;
     const suits = availablePluckSuits(pluckerI, pluckeeI);
+
+    // Humans, including those with no unused suit, confirm their own choice.
+    if (pluckerI === 2) {
+      renderAll();
+      return;
+    }
 
     if (!suits.length) {
       const res = {
@@ -1569,12 +1607,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (pluckerI === 2) {
-      renderAll();
-      return;
-    }
-
-    const bestSuit = aiBestPluckSuit(pluckerI, pluckeeI, suits);
+    const bestSuit = aiBestPluckSuit(pluckerI, suits);
     const res = attemptPluck(pluckerI, pluckeeI, bestSuit);
 
     pluckQueue.shift();
@@ -2251,7 +2284,8 @@ document.addEventListener("DOMContentLoaded", () => {
     clearCurrentTrickSnapshot();
     hidePluckEvent();
     setText(phaseValEl, phaseDisplay(phase));
-    msg("Dealing...");
+    const tiedMatch = gameTotals.some(p => p.against >= GAME_THRESHOLD) && getWinnerIndex() === null;
+    msg(tiedMatch ? "Match tied. Dealing another full hand." : "Dealing...");
     dealHand();
     renderAll();
 
@@ -2259,15 +2293,13 @@ document.addEventListener("DOMContentLoaded", () => {
       pluckQueue = pendingPlucks.slice();
       pendingPlucks = null;
       activePluck = null;
-      setTimeout(() => {
-        if (gameOverTriggered) return;
+      schedulePhaseTransition("DEAL", () => {
         toPluck();
         renderAll();
       }, 60);
     } else {
       pendingPlucks = null;
-      setTimeout(() => {
-        if (gameOverTriggered) return;
+      schedulePhaseTransition("DEAL", () => {
         toTrumpPick();
         renderAll();
       }, 60);
@@ -2287,14 +2319,7 @@ document.addEventListener("DOMContentLoaded", () => {
     msg(composeMsg("Pluck phase."));
     renderAll();
 
-    if (activePluck && activePluck.pluckerIndex === 2) return;
-
-    setTimeout(() => {
-      if (gameOverTriggered) return;
-      if (phase === "PLUCK" && (!activePluck || activePluck.pluckerIndex !== 2)) {
-        runOnePluck();
-      }
-    }, 350);
+    scheduleAIPluck(350);
   }
 
   function toTrumpPick() {
@@ -2314,8 +2339,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const suit = chooseTrumpFromOwnHand(dealerIndex);
       setTrump(suit);
       msg(`${players[dealerIndex].id} selected trump: ${suitName(suit)}.`);
-      setTimeout(() => {
-        if (gameOverTriggered) return;
+      schedulePhaseTransition("TRUMP_PICK", () => {
         toPlay();
         renderAll();
         engineKick();
@@ -2375,7 +2399,8 @@ document.addEventListener("DOMContentLoaded", () => {
       `AI2 ${players[0].tricks}/${players[0].quota} • ` +
       `AI3 ${players[1].tricks}/${players[1].quota}.`;
 
-    msg(summary);
+    const tiedMatch = gameTotals.some(p => p.against >= GAME_THRESHOLD) && getWinnerIndex() === null;
+    msg(tiedMatch ? `${summary} Match tied. All three players continue for another full hand.` : summary);
     renderAll();
 
     pendingNextHand = setTimeout(() => {
@@ -2634,8 +2659,7 @@ document.addEventListener("DOMContentLoaded", () => {
         setTrump(s);
         setText(trumpStatusEl, `Trump set: ${suitName(s)}.`);
         msg(`You selected trump: ${suitName(s)}.`);
-        setTimeout(() => {
-          if (gameOverTriggered) return;
+        schedulePhaseTransition("TRUMP_PICK", () => {
           toPlay();
           renderAll();
           engineKick();

@@ -1,3 +1,31 @@
+// =========================================================
+// FILE: docs/js/game.js
+// CHANGE DATE: 2026-12-26 14:56:52 EST (UTC-0500)
+// ACTION: Full file replacement | Pluck Rules Recovery, Task 5
+// BASELINE: 355e78fc (Task 4 verified main)
+// ISSUE / ROOT CAUSE:
+// Separate dealer-pick decks allowed duplicate draws; dealer
+// rotated right; pluck queue interleaved victims; the exchange
+// boundary did not itself reject repeated attempts.
+//
+// FIX:
+// Draw three distinct cards from one shuffled deck; rotate left.
+// Complete a victim's plucks before moving on; preserve dealer-left
+// priority for equal pluck amounts. Protect one attempted suit
+// per ordered player pair per hand, including failed void attempts.
+// Validate stale human pluck controls and report exchange results.
+//
+// LINE COUNT:
+// Old: 1054
+// New: 1099
+// Difference: +45 (rule guards, targeted logic and audit header).
+//
+// UNTOUCHED:
+// All HTML/CSS, deck composition, 7-6-4 quotas, trump/follow-suit,
+// trick play and AI strategy. Practice remains open-ended training;
+// Arena alone implements match thresholds and match tiebreakers.
+// =========================================================
+
 // Pluck Web Demo v21 RESTORE (FULL REPLACEMENT)
 // Stable engine (no freezes), card faces, sorting (jokers first, trump suit first, then black/red order).
 
@@ -237,8 +265,8 @@
     players[rightOf(dealerIndex)].quota = 4;
   }
 
-  function rotateDealerRight(){
-    dealerIndex = rightOf(dealerIndex);
+  function rotateDealerLeft(){
+    dealerIndex = leftOf(dealerIndex);
     applyQuotasForDealer();
     updateDealerLabels();
   }
@@ -373,11 +401,11 @@
   }
 
   // ---------- initial pick ----------
-  function pickOneCard(){
-    const d = shuffle(makeDeck51());
-    let c = d.pop();
-    while (c === CARD_BIG_JOKER || c === CARD_LITTLE_JOKER) c = d.pop();
-    return c;
+  function drawDealerCards() {
+    // One shuffled deck, without replacement. Preserve the existing
+    // non-joker dealer-pick convention and lowest-rank tiebreak rule.
+    const deck = shuffle(makeDeck51()).filter(c => !isJoker(c));
+    return { ai2: deck.pop(), ai3: deck.pop(), you: deck.pop() };
   }
 
   function pickRankValue(cardStr){
@@ -401,7 +429,7 @@
   }
 
   function doPick(){
-    const picks = { ai2: pickOneCard(), ai3: pickOneCard(), you: pickOneCard() };
+    const picks = drawDealerCards();
 
     if (pickAI2El) { pickAI2El.innerHTML = ""; pickAI2El.appendChild(makeCardFace(picks.ai2, true)); }
     if (pickAI3El) { pickAI3El.innerHTML = ""; pickAI3El.appendChild(makeCardFace(picks.ai3, true)); }
@@ -487,23 +515,22 @@
     }).filter(i => players[i].plucksSuffered > 0);
   }
 
-  function buildPluckQueue(){
+  function buildPluckQueue() {
     const q = [];
     const pluckers = pluckerOrder();
     const victims = victimOrder();
-    const earned = new Map(pluckers.map(i=>[i, players[i].plucksEarned]));
-    const suffered = new Map(victims.map(i=>[i, players[i].plucksSuffered]));
+    const earned = new Map(pluckers.map(i => [i, players[i].plucksEarned]));
+    const suffered = new Map(victims.map(i => [i, players[i].plucksSuffered]));
 
-    for (const plucker of pluckers){
-      while ((earned.get(plucker)||0) > 0){
-        const victim = victims
-          .filter(v => (suffered.get(v)||0) > 0)
-          .sort((a,b)=> (suffered.get(b)||0) - (suffered.get(a)||0))[0];
-        if (victim === undefined) break;
-
-        q.push({ pluckerIndex: plucker, pluckeeIndex: victim });
-        earned.set(plucker, (earned.get(plucker)||0) - 1);
-        suffered.set(victim, (suffered.get(victim)||0) - 1);
+    // Both orders are fixed by entitlement/deficit, then dealer-left.
+    // Complete the current victim's assigned plucks before moving on.
+    for (const plucker of pluckers) {
+      for (const victim of victims) {
+        while ((earned.get(plucker) || 0) > 0 && (suffered.get(victim) || 0) > 0) {
+          q.push({ pluckerIndex: plucker, pluckeeIndex: victim });
+          earned.set(plucker, earned.get(plucker) - 1);
+          suffered.set(victim, suffered.get(victim) - 1);
+        }
       }
     }
     return q;
@@ -547,19 +574,24 @@
     return suits;
   }
 
-  function attemptPluck(pluckerI, pluckeeI, suit){
+  function attemptPluck(pluckerI, pluckeeI, suit) {
+    const used = usedSuitSet(pluckerI, pluckeeI);
+    if (!SUITS.includes(suit) || used.has(suit)) {
+      return { ok:false, reason:"Invalid or already attempted suit." };
+    }
     const giveLow = lowestOfSuitNonJoker(pluckerI, suit);
     if (!giveLow) return { ok:false, reason:`Plucker has no ${suit}.` };
 
+    // Mark the attempt before looking at the recipient's hidden cards.
+    // A void is a lost pluck; failed attempts cannot be retried.
+    used.add(suit);
     const takeHigh = highestOfSuitNonJoker(pluckeeI, suit);
-    if (!takeHigh) return { ok:false, reason:`Victim has no ${suit} to return.` };
+    if (!takeHigh) return { ok:false, reason:`Victim has no ${suit} to return. Pluck lost.` };
 
     removeFromHand(pluckerI, giveLow);
     removeFromHand(pluckeeI, takeHigh);
     players[pluckerI].hand.push(takeHigh);
     players[pluckeeI].hand.push(giveLow);
-
-    usedSuitSet(pluckerI, pluckeeI).add(suit);
     return { ok:true, giveLow, takeHigh };
   }
 
@@ -578,6 +610,7 @@
     const pluckerI = activePluck.pluckerIndex;
     const pluckeeI = activePluck.pluckeeIndex;
     const suits = availablePluckSuits(pluckerI, pluckeeI);
+    const entry = activePluck;
 
     if (pluckerI === 2){
       pluckNextBtn.disabled = true;
@@ -588,6 +621,9 @@
         b.className = "btn";
         b.textContent = "No suit available (Skip)";
         b.onclick = () => {
+          if (phase !== "PLUCK" || activePluck !== entry ||
+              pluckQueue[0] !== entry || !pluckChoicesEl.contains(b)) return;
+          msg("No unused suit available. Pluck lost.");
           pluckQueue.shift();
           activePluck = null;
           if (!pluckQueue.length) toTrumpPick();
@@ -603,12 +639,13 @@
         b.className = "btn";
         b.textContent = `${suitName(s)} • Give: ${give}`;
         b.onclick = () => {
+          if (phase !== "PLUCK" || activePluck !== entry ||
+              pluckQueue[0] !== entry || !pluckChoicesEl.contains(b) ||
+              !availablePluckSuits(pluckerI, pluckeeI).includes(s)) return;
           const res = attemptPluck(pluckerI, pluckeeI, s);
-          pluckStatusEl.textContent = res.ok
+          msg(res.ok
             ? `Plucked ${suitName(s)}: gave ${res.giveLow}, received ${res.takeHigh}.`
-            : `FAILED ${suitName(s)} (${res.reason}). LOST.`;
-
-          if (!res.ok) usedSuitSet(pluckerI, pluckeeI).add(s);
+            : `FAILED ${suitName(s)} (${res.reason})`);
 
           pluckQueue.shift();
           activePluck = null;
@@ -636,6 +673,7 @@
     if (pluckerI === 2){ render(); return; }
 
     if (!suits.length){
+      msg(`${players[pluckerI].id} had no unused suit. Pluck lost.`);
       pluckQueue.shift();
       activePluck = null;
       if (!pluckQueue.length) toTrumpPick();
@@ -652,7 +690,14 @@
     }
 
     const res = attemptPluck(pluckerI, pluckeeI, bestSuit);
-    if (!res.ok) usedSuitSet(pluckerI, pluckeeI).add(bestSuit);
+    // As in Arena, AI-versus-AI exchange cards remain private.
+    if (pluckeeI === 2) {
+      msg(res.ok
+        ? `${players[pluckerI].id} plucked you: gave ${res.takeHigh}, received ${res.giveLow}.`
+        : `${players[pluckerI].id} failed to pluck you. Pluck lost.`);
+    } else {
+      msg(`${players[pluckerI].id} ${res.ok ? "plucked" : "failed to pluck"} ${players[pluckeeI].id}.`);
+    }
 
     pluckQueue.shift();
     activePluck = null;
@@ -926,7 +971,7 @@
     pendingPlucks = buildPluckQueue();
     firstHandDone = true;
 
-    rotateDealerRight();
+    rotateDealerLeft();
     msg("Hand complete. Dealing next hand...");
     render();
 
