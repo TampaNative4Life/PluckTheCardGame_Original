@@ -1,7 +1,38 @@
-from pathlib import Path
-import zipfile, textwrap
+/* =========================================================
+FILE: docs/css/style.css
+CHANGE DATE: 2026-12-26 13:45:54 EST (UTC-0500)
+ACTION: Full file replacement | Arena Visual Restoration, Task 4
 
-css = r'''/* =========================================================
+ISSUE:
+  The published stylesheet is wrapped in Python source. Its root
+  color declarations are not reliably parsed. AI2 is clipped and
+  both AI card stacks run sideways instead of staying on the rails.
+
+ROOT CAUSE:
+  A Python file-generation script was committed as style.css.
+  Legacy CSS rotates the entire nested AI wrapper, including cards.
+
+FIX:
+  Extract the complete original CSS payload without the Python
+  wrapper; restore its :root variables and intended shared styling.
+  Add only Arena-scoped layout overrides. Mirror the AI side rails:
+  cards outside, 90-degree name and quota/tricks strips inside.
+  Keep all 17 AI card backs vertically stacked within their rails.
+  Reserve a separate center for played cards on narrow screens.
+  Keep Romando Sr horizontal and centered. Restore readable colors.
+
+LINE COUNT:
+  Old: 1286
+  New: 1545
+  Difference: +259 (Python wrapper removed; scoped CSS added).
+
+UNTOUCHED:
+  Original CSS payload and all non-Arena CSS rules are preserved.
+  docs/demo2.html, docs/game.html, docs/js/demo2.js, docs/js/game.js,
+  all other files, DOM IDs, buttons, gameplay and scoring logic.
+========================================================= */
+
+/* =========================================================
 FILE: docs/css/style.css
 CHANGE DATE: 2026-04-25 12:05 (-0400)
 
@@ -1273,14 +1304,242 @@ body{
     font-size:.86rem;
   }
 }
-'''
 
-outdir = Path('/mnt/data/pluck_ai_sketch_css_fix/docs/css')
-outdir.mkdir(parents=True, exist_ok=True)
-(outdir/'style.css').write_text(css, encoding='utf-8')
+/* =========================================================
+   TASK 4: ARENA VISUAL RESTORATION
+   Scoped to body.demo2 so the side-seat layout cannot affect
+   Practice or any other shared-stylesheet page.
+   The AI card row is inside the same wrapper as its labels.
+   Lay out the three existing children as separate grid tracks;
+   rotate text only, never the wrapper or the card stack.
+   ========================================================= */
 
-zip_path = Path('/mnt/data/pluck_ai_sketch_css_fix.zip')
-with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as z:
-    z.write(outdir/'style.css', arcname='docs/css/style.css')
+body.demo2 .feltTable {
+  --arena-rail-width: 110px;
+  --arena-rail-inset: 12px;
+  --arena-side-space: 130px;
+  --arena-cards-width: 48px;
+  --arena-label-width: 22px;
+  --arena-rail-gap: 6px;
+  --arena-stack-height: 196px;
+  --arena-back-width: 24px;
+  --arena-back-height: 34px;
+  --arena-card-overlap: -25px;
+  --arena-name-size: 1rem;
+  --arena-stats-size: .875rem;
+  color: #f3f6fb;
+}
 
-zip_path
+/* Both rails share the center of the playing area. */
+body.demo2 .feltTable .seat-left,
+body.demo2 .feltTable .seat-right {
+  top: 43%;
+  width: var(--arena-rail-width);
+  height: var(--arena-stack-height);
+  transform: translateY(-50%);
+}
+
+body.demo2 .feltTable .seat-left {
+  left: var(--arena-rail-inset);
+}
+
+body.demo2 .feltTable .seat-right {
+  right: var(--arena-rail-inset);
+}
+
+body.demo2 .feltTable .seat-left .avatarWrap,
+body.demo2 .feltTable .seat-right .avatarWrap {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: block;
+}
+
+/* The HTML nests name, cards and stats in this one div.
+   Cancel the legacy rotation on that entire wrapper. */
+body.demo2 .feltTable .seat-left .avatarWrap > div:not(.avatar),
+body.demo2 .feltTable .seat-right .avatarWrap > div:not(.avatar) {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  justify-content: center;
+  gap: var(--arena-rail-gap);
+  padding: 0;
+  transform: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+/* Mirror the approved sketch: cards outside, information inside. */
+body.demo2 .feltTable .seat-left .avatarWrap > div:not(.avatar) {
+  grid-template-columns: var(--arena-cards-width) repeat(2, var(--arena-label-width));
+  grid-template-areas: "cards name stats";
+}
+
+body.demo2 .feltTable .seat-right .avatarWrap > div:not(.avatar) {
+  grid-template-columns: repeat(2, var(--arena-label-width)) var(--arena-cards-width);
+  grid-template-areas: "stats name cards";
+}
+
+/* Rotate the text 90 degrees toward the table, not the cards. */
+body.demo2 .feltTable .seat-left .seatName,
+body.demo2 .feltTable .seat-right .seatName,
+body.demo2 .feltTable .seat-left .seatSub,
+body.demo2 .feltTable .seat-right .seatSub {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  white-space: nowrap;
+  text-align: center;
+  line-height: 1;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  color: #f3f6fb;
+}
+
+body.demo2 .feltTable .seat-left .seatName,
+body.demo2 .feltTable .seat-right .seatName {
+  grid-area: name;
+  font-size: var(--arena-name-size);
+  font-weight: 900;
+}
+
+body.demo2 .feltTable .seat-left .seatSub,
+body.demo2 .feltTable .seat-right .seatSub {
+  grid-area: stats;
+  font-size: var(--arena-stats-size);
+  font-weight: 800;
+}
+
+body.demo2 .feltTable .seat-left .seatName,
+body.demo2 .feltTable .seat-left .seatSub {
+  transform: rotate(180deg);
+}
+
+body.demo2 .feltTable .seat-right .seatName,
+body.demo2 .feltTable .seat-right .seatSub {
+  transform: none;
+}
+
+/* A 17-card hand fits at every breakpoint. No horizontal pile. */
+body.demo2 .feltTable #ai2Hand,
+body.demo2 .feltTable #ai3Hand {
+  grid-area: cards;
+  width: var(--arena-cards-width);
+  height: var(--arena-stack-height);
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 6px 0 0;
+  margin: 0;
+  transform: none;
+  overflow: hidden;
+}
+
+body.demo2 .feltTable #ai2Hand .cardBack,
+body.demo2 .feltTable #ai3Hand .cardBack {
+  width: var(--arena-back-width) !important;
+  height: var(--arena-back-height) !important;
+  margin: var(--arena-card-overlap) 0 0 !important;
+  flex: 0 0 auto !important;
+}
+
+body.demo2 .feltTable #ai2Hand .cardBack:first-child,
+body.demo2 .feltTable #ai3Hand .cardBack:first-child {
+  margin-top: 0 !important;
+}
+
+/* Reserve each side rail before sizing the central trick area. */
+body.demo2 .feltTable .trickCenter {
+  top: 43%;
+  width: min(520px, calc(100% - var(--arena-side-space) - var(--arena-side-space)));
+}
+
+body.demo2 .feltTable .trickSlots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+}
+
+body.demo2 .feltTable .trickSlots .slotHint {
+  grid-column: 1 / -1;
+}
+
+body.demo2 .feltTable .trickSlotWrap {
+  width: 100%;
+  min-width: 0;
+}
+
+body.demo2 .feltTable .trickMini {
+  width: min(54px, 100%);
+}
+
+/* Preserve the horizontal human seat centered beneath the trick. */
+body.demo2 .feltTable .seat-bottom {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+body.demo2 .feltTable .seat-bottom .seatName {
+  white-space: normal;
+}
+
+@media (max-width: 900px) {
+  body.demo2 .feltTable {
+    --arena-rail-width: 86px;
+    --arena-rail-inset: 8px;
+    --arena-side-space: 100px;
+    --arena-cards-width: 34px;
+    --arena-label-width: 20px;
+    --arena-rail-gap: 5px;
+    --arena-stack-height: 180px;
+    --arena-back-width: 22px;
+    --arena-back-height: 32px;
+    --arena-card-overlap: -24px;
+    --arena-name-size: .875rem;
+    --arena-stats-size: .8rem;
+  }
+}
+
+@media (max-width: 520px) {
+  body.demo2 .feltTable {
+    --arena-rail-width: 64px;
+    --arena-rail-inset: 4px;
+    --arena-side-space: 72px;
+    --arena-cards-width: 28px;
+    --arena-label-width: 14px;
+    --arena-rail-gap: 4px;
+    --arena-stack-height: 160px;
+    --arena-back-width: 18px;
+    --arena-back-height: 28px;
+    --arena-card-overlap: -21px;
+    --arena-name-size: .75rem;
+    --arena-stats-size: .7rem;
+  }
+
+  body.demo2 .feltTable .trickInner {
+    padding: 8px;
+  }
+
+  body.demo2 .feltTable .trickSlots {
+    gap: 4px;
+  }
+
+  body.demo2 .feltTable .trickSlotLabel {
+    font-size: .72rem;
+  }
+
+  body.demo2 .feltTable .trickMini {
+    height: 58px;
+    border-radius: 7px;
+    font-size: .85rem;
+  }
+}
