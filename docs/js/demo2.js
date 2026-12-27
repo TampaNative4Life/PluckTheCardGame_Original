@@ -1,5 +1,23 @@
 // =========================================================
 // FILE: docs/js/demo2.js
+// CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
+// ACTION: Full file replacement | Task 9, Player statistics and game history
+// BASELINE: 0cd7318c (Task 8 verified main)
+// ISSUE / ROOT CAUSE:
+// Arena cumulative scores and resolved trick log were transient.
+// FIX:
+// Record validated dealer, deal, trump, pluck, trick, hand and match facts.
+// Archive final results using the canonical engine score.
+// LINE COUNT:
+// Old: 2855
+// New: 2884
+// Difference: +29 (statistics feature and audit header).
+// UNTOUCHED:
+// Rules, AI decisions, timer logic, card positions and score formulas.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/demo2.js
 // CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 // ACTION: Full file replacement | Task 7, Game Management
 // BASELINE: f87f2f30 (Task 6 verified main)
@@ -431,6 +449,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let engineBusy = false;
   let isBound = false;
   let lastDealtDeck = null;
+  let statisticalInitialPick = null;
   let pluckEventBusy = false;
   let lastPluckEvent = null;
   let currentTrickSnapshot = null;
@@ -566,14 +585,15 @@ document.addEventListener("DOMContentLoaded", () => {
     show(pluckPanelEl, false);
     show(trumpPanelEl, false);
     hidePluckEvent();
-    session.finish();
+    const historySaved = session.finish({ winner: winnerIndex, thresholdPlayers, totals: gameTotals });
+    const historyNotice = historySaved ? "" : " Game history could not be saved. Check browser storage.";
 
     const thresholdNames = thresholdPlayers.map(i => players[i].id).join(", ");
 
     if (!gameOverModalEl || !gameOverBodyEl || !gameOverFooterEl || !gameOverThresholdEl) {
       msg(
         `Game Over. Threshold reached by: ${thresholdNames}. ` +
-        `Winner: ${players[winnerIndex].id}.`
+        `Winner: ${players[winnerIndex].id}.${historyNotice}`
       );
       return;
     }
@@ -606,7 +626,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     gameOverFooterEl.textContent =
-      `Threshold reached: ${thresholdNames}. Winner: ${players[winnerIndex].id}.`;
+      `Threshold reached: ${thresholdNames}. Winner: ${players[winnerIndex].id}.${historyNotice}`;
 
     gameOverModalEl.style.display = "flex";
   }
@@ -874,6 +894,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function completePluckResolution(pluckerI, pluckeeI, suit, res) {
+    session.record("pluck", { from: pluckerI, to: pluckeeI, suit, result: res });
     // A completed exchange is never replayed after a pause or reload.
     session.cancel("pluck");
     pluckEventBusy = true;
@@ -1322,6 +1343,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function clearPickUI() {
+    statisticalInitialPick = null;
     renderPickCard(pickAI2El, null);
     renderPickCard(pickAI3El, null);
     renderPickCard(pickYOUEl, null);
@@ -1334,6 +1356,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function doPick() {
     const picks = drawDealerCards();
+    statisticalInitialPick = null;
 
     renderPickCard(pickAI2El, picks.ai2);
     renderPickCard(pickAI3El, picks.ai3);
@@ -1357,6 +1380,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     setDealer(vals[0].pi);
+    statisticalInitialPick = picks;
     setText(pickStatusEl, `Dealer selected: ${players[dealerIndex].id}. Click OK.`);
     pickOkBtn.disabled = false;
     pickReBtn.disabled = true;
@@ -1831,6 +1855,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function setTrump(suit) {
     trumpSuit = suit;
+    session.record("trump", { trump: suit });
     trumpOpen = trumpSuit === "C";
     clearPendingAIAction();
     clearCurrentTrickSnapshot();
@@ -2373,6 +2398,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const tiedMatch = gameTotals.some(p => p.against >= GAME_THRESHOLD) && getWinnerIndex() === null;
     msg(tiedMatch ? "Match tied. Dealing another full hand." : "Dealing...");
     dealHand();
+    session.record("hand", { number: handNumber, dealer: dealerIndex, players, tiebreak: tiedMatch });
     renderAll();
 
     if (firstHandDone && pendingPlucks && pendingPlucks.length) {
@@ -2449,6 +2475,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     }
     turnIndex = whoHas2C;
+    session.record("play", { trump: trumpSuit, leader: turnIndex, players });
 
     saveCurrentTrickSnapshot();
     msg("Play begins.");
@@ -2465,6 +2492,7 @@ document.addEventListener("DOMContentLoaded", () => {
       gameTotals[i].against += players[i].plucksSuffered;
     }
 
+    session.record("handComplete", { number: handNumber, dealer: dealerIndex, trump: trumpSuit, players, totals: gameTotals });
     if (checkGameOver()) return;
 
     pendingPlucks = buildPluckQueue();
@@ -2499,6 +2527,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     players[winner].tricks += 1;
+    session.record("trick", { number: trickNumber, cards: trick, winner, lead: leadSuit, trump: trumpSuit, open: trumpOpen });
 
     msg(`${players[winner].id} wins the trick.`);
     renderAll();
@@ -2684,7 +2713,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
-      if (!session.start()) return;
+      if (!session.start({ mode: quotaMode, threshold: GAME_THRESHOLD, difficulty: AI_DIFFICULTY, dealer: dealerIndex, pick: statisticalInitialPick })) return;
       applyQuotasForDealer();
       setDealer(dealerIndex);
 

@@ -1,6 +1,25 @@
 <!--
 =========================================================
 FILE: docs/demo2.html
+CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
+ACTION: Full file replacement | Task 9, Player statistics and game history
+BASELINE: 0cd7318c (Task 8 verified main)
+ISSUE / ROOT CAUSE:
+Arena did not load a statistics collector.
+FIX:
+Load the versioned statistics module before the session and game engines.
+LINE COUNT:
+Old: 720
+New: 740
+Difference: +20 (statistics feature and audit header).
+UNTOUCHED:
+All body markup, CSS, controls and table layout.
+=========================================================
+-->
+
+<!--
+=========================================================
+FILE: docs/demo2.html
 CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 ACTION: Full file replacement | Task 7, Game Management
 BASELINE: f87f2f30 (Task 6 verified main)
@@ -714,7 +733,8 @@ gap:8px;
     </div>
   </dialog>
 
-  <script src="js/game-session.js?v=task7"></script>
-  <script src="js/demo2.js?v=task7"></script>
+  <script src="js/game-stats.js?v=task9"></script>
+  <script src="js/game-session.js?v=task9"></script>
+  <script src="js/demo2.js?v=task9"></script>
 </body>
 </html>

@@ -1,5 +1,23 @@
 // =========================================================
 // FILE: docs/js/game-session.js
+// CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
+// ACTION: Full file replacement | Task 9, Player statistics and game history
+// BASELINE: 0cd7318c (Task 8 verified main)
+// ISSUE / ROOT CAUSE:
+// Session checkpoints did not retain statistics or completed results.
+// FIX:
+// Share the GameID and active timer with the statistics journal; checkpoint
+// statistics, archive results before clearing the game, and report storage failures.
+// LINE COUNT:
+// Old: 498
+// New: 624
+// Difference: +126 (statistics feature and audit header).
+// UNTOUCHED:
+// Named continuation scheduler, gameplay rules, AI, and original timer semantics.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/game-session.js
 // CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 // ACTION: New shared file | Task 7, Game Management
 // BASELINE: f87f2f30 (Task 6 verified main)
@@ -154,6 +172,68 @@
     let expectedRaw = null, storageAvailable = true, sessionId = null, revision = 0;
     let confirmingDiscard = false, discardRaw = null, reason = "", warning = "";
     const jobs = new Map();
+    const statsAPI = window.PluckGameStats;
+    let stats = null, statsWarning = "", archiveWarning = "", practiceArchiveDirty = false;
+    const pendingHistory = new Map();
+
+    function record(event, data) {
+      if (!stats || !active) return;
+      try {
+        statsAPI.apply(stats, event, data, elapsedMs());
+        if (event === "handComplete" && adapter.kind === "practice") practiceArchiveDirty = true;
+      } catch (_) {
+        // A data collection problem must never change a card, score or turn.
+        stats.StatisticsCoverage = "partial";
+        stats.PartialReason = "A statistics event could not be validated.";
+        if (stats.CurrentHand) stats.CurrentHand.StatisticsCoverage = "partial";
+        statsWarning = "Some game statistics are unavailable.";
+      }
+    }
+
+    function saveHistory(result) {
+      if (!result) return true;
+      try {
+        statsAPI.persist(result);
+        pendingHistory.delete(result.GameID);
+        archiveWarning = pendingHistory.size ? "Some game history is not saved." : "";
+        return true;
+      } catch (_) {
+        pendingHistory.set(result.GameID, result);
+        archiveWarning = "Game history could not be saved. Browser storage may be full or unavailable.";
+        updateClock();
+        return false;
+      }
+    }
+
+    function retryHistory() {
+      for (const item of [...pendingHistory.values()]) saveHistory(item);
+    }
+
+    function archive(status, final = null) {
+      if (!stats) return true;
+      try { return saveHistory(statsAPI.snapshot(stats, status, elapsedMs(), final)); }
+      catch (_) {
+        statsWarning = "Game history could not be validated or saved.";
+        updateClock();
+        return false;
+      }
+    }
+
+    function discardArchive(raw) {
+      // A confirmed discard of another tab's save must use THAT save,
+      // not the older tab's in-memory state or a completed match.
+      if (raw !== null && raw !== expectedRaw) {
+        const latest = decode(raw);
+        if (latest) {
+          try {
+            const journal = statsAPI.restore(adapter.kind, latest);
+            return saveHistory(statsAPI.snapshot(journal, "abandoned", latest.elapsedMs));
+          } catch (_) { statsWarning = "Discarded game history unavailable."; return false; }
+        }
+        return true;
+      }
+      return !active || finished || archive("abandoned");
+    }
 
     function elapsedMs() {
       return elapsed + (startedAt === null ? 0 : Math.max(0, now() - startedAt));
@@ -166,7 +246,7 @@
       const finalClock = el("sessionFinalClock");
       if (finalClock) finalClock.textContent = value;
       pauseBtn.disabled = !active || paused || finished;
-      status.textContent = warning;
+      status.textContent = [warning, statsWarning, archiveWarning].filter(Boolean).join(" ");
     }
 
     function storageFailed() {
@@ -264,7 +344,7 @@
       const summary = active && !invalid ? adapter.summary() : "";
       detail.textContent = confirmingDiscard
         ? "Starting a new game permanently discards the unfinished game on this device."
-        : [reason, summary, warning].filter(Boolean).join(" ");
+        : [reason, summary, warning, statsWarning, archiveWarning].filter(Boolean).join(" ");
       resumeBtn.textContent = conflict ? "Resume Latest Saved Game" : "Resume Game";
       resumeBtn.disabled = invalid || (!active && !conflict) || confirmingDiscard;
       newBtn.textContent = confirmingDiscard ? "Discard and Start New Game" : "Start New Game";
@@ -278,6 +358,7 @@
     }
 
     function conflictPause() {
+      const wasRunning = active && !paused && !finished;
       paused = true;
       conflict = true;
       invalid = false;
@@ -285,6 +366,7 @@
       reason = "Another tab changed this saved game. Resume the latest save or start a new game.";
       freezeJobs();
       stopClock();
+      if (wasRunning) record("pause", { reason });
       showDialog();
     }
 
@@ -297,12 +379,16 @@
     }
 
     function checkpoint() {
-      if (!active || finished || conflict || invalid || !storageAvailable) return;
+      if (!active || finished || conflict || invalid) return;
+      if (!storageAvailable) {
+        if (practiceArchiveDirty && archive("in_progress")) practiceArchiveDirty = false;
+        return;
+      }
       if (!currentSaveMatches()) return;
       const record = {
         schema: SCHEMA, kind: adapter.kind, sessionId, revision: revision + 1,
         writer, savedAt: Date.now(), elapsedMs: elapsedMs(),
-        state: adapter.capture(), jobs: jobList()
+        state: adapter.capture(), jobs: jobList(), stats
       };
       try {
         const raw = JSON.stringify(record);
@@ -311,6 +397,7 @@
         revision = record.revision;
         lastCheckpoint = now();
       } catch (_) { storageFailed(); }
+      if (practiceArchiveDirty && archive("in_progress")) practiceArchiveDirty = false;
     }
 
     function pause(message = "You paused the game.") {
@@ -320,6 +407,7 @@
       reason = message;
       freezeJobs();
       stopClock();
+      record("pause", { reason: message });
       checkpoint();
       showDialog();
     }
@@ -361,7 +449,13 @@
       conflict = false;
       confirmingDiscard = false;
       finished = false;
-      const record = decode(raw);
+      let record = decode(raw);
+      if (record) {
+        try {
+          const existing = statsAPI.readRecord(adapter.kind, record.sessionId);
+          if (existing && statsAPI.terminal(existing)) record = null;
+        } catch (_) { /* Storage unavailable: retain valid gameplay recovery. */ }
+      }
       paused = true;
       if (!record) {
         invalid = true;
@@ -376,6 +470,9 @@
       elapsed = record.elapsedMs;
       sessionId = record.sessionId;
       revision = record.revision;
+      stats = statsAPI.restore(adapter.kind, record);
+      statsWarning = stats.StatisticsCoverage === "partial" ? "Earlier game statistics are incomplete." : "";
+      practiceArchiveDirty = adapter.kind === "practice" && stats.Hands.length > 0;
       // Set the named continuation before rebuilding the game controls.
       for (const job of record.jobs) schedule(job.name, job.remaining, job.data);
       adapter.restore(record.state);
@@ -387,17 +484,35 @@
     function boot() {
       const raw = read();
       expectedRaw = raw;
-      if (raw !== null) restoreRecord(raw, "Your last game is saved.");
-      else updateClock();
+      // Archive is written first. If a crash leaves a stale unfinished
+      // checkpoint behind, do not replay an already archived terminal game.
+      if (raw !== null) {
+        const saved = decode(raw);
+        if (saved) {
+          try {
+            const existing = statsAPI.readRecord(adapter.kind, saved.sessionId);
+            if (existing && statsAPI.terminal(existing)) {
+              if (read() === raw) { window.localStorage.removeItem(key); expectedRaw = null; }
+              updateClock();
+              return;
+            }
+          } catch (_) { /* Normal session recovery remains available. */ }
+        }
+        restoreRecord(raw, "Your last game is saved.");
+      } else updateClock();
     }
 
-    function start() {
+    function start(meta) {
       if (active || paused || !foreground() || !currentSaveMatches()) return false;
       active = true;
       finished = false;
       elapsed = 0;
       revision = 0;
       sessionId = writer + ":" + Date.now();
+      retryHistory();
+      stats = statsAPI.start(adapter.kind, sessionId, meta);
+      statsWarning = "";
+      practiceArchiveDirty = false;
       startClock();
       return true;
     }
@@ -421,6 +536,9 @@
     }
 
     function discard() {
+      retryHistory();
+      const raw = read();
+      discardArchive(raw);
       if (storageAvailable) {
         // Explicit confirmation is required even if another tab owns the save.
         try { window.localStorage.removeItem(key); expectedRaw = null; }
@@ -432,6 +550,8 @@
       elapsed = 0;
       revision = 0;
       sessionId = null;
+      stats = null;
+      practiceArchiveDirty = false;
       closeDialog();
       adapter.reset();
       updateClock();
@@ -458,10 +578,15 @@
       showDialog();
     }
 
-    function finish() {
+    function finish(final) {
       stopClock();
       clear();
-      if (storageAvailable && currentSaveMatches()) {
+      retryHistory();
+      // The result must be archived before removing the unfinished save.
+      // If storage refuses it, keep the last valid checkpoint for recovery.
+      const ownsSave = !storageAvailable || currentSaveMatches();
+      const archived = ownsSave && archive("completed", final);
+      if (storageAvailable && archived && ownsSave) {
         try { window.localStorage.removeItem(key); expectedRaw = null; }
         catch (_) { storageFailed(); }
       }
@@ -469,6 +594,7 @@
       finished = true;
       closeDialog();
       updateClock();
+      return archived;
     }
 
     pauseBtn.addEventListener("click", () => pause());
@@ -488,7 +614,7 @@
     });
 
     return {
-      boot, start, pause, resume, requestNew, finish, checkpoint, canAct, act,
+      boot, start, pause, resume, requestNew, finish, checkpoint, canAct, act, record,
       schedule, cancel, clear, has: name => jobs.has(name), jobList, elapsedMs,
       get paused() { return paused; }, get active() { return active; }
     };

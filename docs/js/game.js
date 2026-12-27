@@ -1,5 +1,23 @@
 // =========================================================
 // FILE: docs/js/game.js
+// CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
+// ACTION: Full file replacement | Task 9, Player statistics and game history
+// BASELINE: 0cd7318c (Task 8 verified main)
+// ISSUE / ROOT CAUSE:
+// Practice completed hands were overwritten on the next deal.
+// FIX:
+// Record resolved tricks, exchanges and hand results before dealer rotation.
+// Keep Practice records separate from completed Arena matches.
+// LINE COUNT:
+// Old: 1396
+// New: 1423
+// Difference: +27 (statistics feature and audit header).
+// UNTOUCHED:
+// Rules, AI choices, Practice controls, existing layout and scoring.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/game.js
 // CHANGE DATE: 2026-12-27 15:24:08 EST (UTC-0500)
 // ACTION: Full file replacement | Task 7A, Practice corrections
 // BASELINE: f1aee4de (Task 7 verified main)
@@ -800,6 +818,7 @@
         b.onclick = () => {
           if (!session.canAct() || phase !== "PLUCK" || activePluck !== entry ||
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b)) return;
+          session.record("pluck", { from: pluckerI, to: pluckeeI, suit: null, result: { ok: false, reason: "No unused suit available." } });
           msg("No unused suit available. Pluck lost.");
           pluckQueue.shift();
           activePluck = null;
@@ -821,6 +840,7 @@
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b) ||
               !availablePluckSuits(pluckerI, pluckeeI).includes(s)) return;
           const res = attemptPluck(pluckerI, pluckeeI, s);
+          session.record("pluck", { from: pluckerI, to: pluckeeI, suit: s, result: res });
           msg(res.ok
             ? `Plucked ${suitName(s)}: gave ${res.giveLow}, received ${res.takeHigh}.`
             : `FAILED ${suitName(s)} (${res.reason})`);
@@ -852,6 +872,7 @@
     if (pluckerI === 2){ render(); return; }
 
     if (!suits.length){
+      session.record("pluck", { from: pluckerI, to: pluckeeI, suit: null, result: { ok: false, reason: "No unused suit available." } });
       msg(`${players[pluckerI].id} had no unused suit. Pluck lost.`);
       pluckQueue.shift();
       activePluck = null;
@@ -869,6 +890,7 @@
     }
 
     const res = attemptPluck(pluckerI, pluckeeI, bestSuit);
+    session.record("pluck", { from: pluckerI, to: pluckeeI, suit: bestSuit, result: res });
     // As in Arena, AI-versus-AI exchange cards remain private.
     if (pluckeeI === 2) {
       msg(res.ok
@@ -905,6 +927,7 @@
 
   function setTrump(suit){
     trumpSuit = suit;
+    session.record("trump", { trump: suit });
     trumpOpen = (trumpSuit === "C"); // your rule
     renderTrumpAce();
     highlightTrumpButton();
@@ -1107,6 +1130,7 @@
     handNumber += 1;
     msg("Dealing...");
     dealHand();
+    session.record("hand", { number: handNumber, dealer: dealerIndex, players, tiebreak: false });
 
     // From hand 2 onward, apply pending plucks
     if (firstHandDone && pendingPlucks && pendingPlucks.length){
@@ -1155,6 +1179,7 @@
       if (players[pi].hand.includes(CARD_OPEN_LEAD)){ whoHas2C = pi; break; }
     }
     turnIndex = whoHas2C;
+    session.record("play", { trump: trumpSuit, leader: turnIndex, players });
 
     msg("Play begins.");
     render();
@@ -1162,6 +1187,7 @@
 
   function endOfHand(){
     computePlucksEarnedSuffered();
+    session.record("handComplete", { number: handNumber, dealer: dealerIndex, trump: trumpSuit, players });
     pendingPlucks = buildPluckQueue();
     firstHandDone = true;
 
@@ -1177,6 +1203,7 @@
         new Set(trick.map(t => t.playerIndex)).size !== 3) return;
     const winner = evaluateTrickWinner();
     players[winner].tricks += 1;
+    session.record("trick", { number: trickNumber, cards: trick, winner, lead: leadSuit, trump: trumpSuit, open: trumpOpen });
 
     msg(`${players[winner].id} wins the trick.`);
     render();
@@ -1295,7 +1322,7 @@
         setText(pickStatusEl, "No dealer set. Pick again.");
         return;
       }
-      if (!session.start()) return;
+      if (!session.start({ mode: quotaMode, dealer: dealerIndex, pick: initialPick })) return;
       applyQuotasForDealer();
       updateDealerLabels();
 
