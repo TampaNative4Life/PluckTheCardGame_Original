@@ -1,3 +1,26 @@
+<!--
+=========================================================
+FILE: docs/demo2.html
+CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
+ACTION: Full file replacement | Task 7, Game Management
+BASELINE: f87f2f30 (Task 6 verified main)
+ISSUE / ROOT CAUSE:
+Arena had no visible clock or manual pause/resume interface. Its old table
+top bar is hidden.
+FIX:
+Place clock and Pause beside the visible turn banner. Add modal
+resume/discard controls, final elapsed time and versioned script/style
+references.
+LINE COUNT:
+Old: 677
+New: 720
+Difference: +43 (new session feature and audit header).
+UNTOUCHED:
+Existing table, seats, hand layout, navigation, pick controls and
+Back/Review.
+=========================================================
+-->
+
 <!-- =========================================================
 FILE: docs/demo2.html
 CHANGE DATE: 2026-12-26 12:11:00 EST (UTC-05:00)
@@ -35,7 +58,7 @@ UNTOUCHED:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Pluck Arena</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=task7" />
 
   <style>
 .cardBack{
@@ -482,10 +505,15 @@ gap:8px;
     </section>
 
     <div class="turnStrip" id="turnBanner">Phase: PICK_DEALER</div>
+    <div class="sessionControls" aria-label="Game session">
+      <div class="sessionTime"><span>Elapsed</span> <span id="sessionClock" role="timer" aria-label="Active gameplay duration">00:00:00</span></div>
+      <button class="btn btn-secondary" id="sessionPauseBtn" type="button" disabled>Pause</button>
+      <span id="sessionSaveStatus" class="sessionSaveStatus" role="status"></span>
+    </div>
 
     <section class="tableStage" aria-label="Game Table">
       <div class="tableTopBar">
-        <button class="btn btn-secondary" id="resetBtn" type="button">Reset (New Deal)</button>
+        <button class="btn btn-secondary" id="resetBtn" type="button">Start New Game</button>
       </div>
 
       <section class="feltTable" aria-label="Pluck table">
@@ -665,6 +693,7 @@ gap:8px;
       <div class="gameOverSub" id="gameOverThreshold">Threshold: 10 Plucks Against</div>
       <div class="gameOverBody" id="gameOverBody"></div>
       <div class="gameOverFooter" id="gameOverFooter"></div>
+      <div class="sessionFinalTime">Elapsed: <span id="sessionFinalClock">00:00:00</span></div>
       <div class="overlayButtons">
         <button class="btn" id="newGameBtn" type="button">Start New Game</button>
         <button class="btn btn-secondary" type="button" onclick="window.location.href='index.html';">Leave Arena</button>
@@ -672,6 +701,20 @@ gap:8px;
     </div>
   </div>
 
-  <script src="js/demo2.js"></script>
+  <dialog id="sessionDialog" class="sessionDialog" aria-labelledby="sessionDialogTitle" aria-describedby="sessionDialogDetail">
+    <div class="sessionDialogInner">
+      <h2 id="sessionDialogTitle">Game Paused</h2>
+      <div id="sessionDialogClock" class="sessionDialogClock">00:00:00</div>
+      <p id="sessionDialogDetail"></p>
+      <div class="sessionDialogButtons">
+        <button class="btn" id="sessionResumeBtn" type="button">Resume Game</button>
+        <button class="btn btn-secondary" id="sessionNewBtn" type="button">Start New Game</button>
+        <button class="btn btn-secondary" id="sessionCancelDiscardBtn" type="button" hidden>Keep Saved Game</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/game-session.js?v=task7"></script>
+  <script src="js/demo2.js?v=task7"></script>
 </body>
 </html>

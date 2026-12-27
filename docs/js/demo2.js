@@ -1,5 +1,26 @@
 // =========================================================
 // FILE: docs/js/demo2.js
+// CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
+// ACTION: Full file replacement | Task 7, Game Management
+// BASELINE: f87f2f30 (Task 6 verified main)
+// ISSUE / ROOT CAUSE:
+// Native gameplay callbacks could continue after blur, and Arena had no
+// persistent session.
+// FIX:
+// Replace timeout callbacks with named, resumable jobs. Save all match
+// state, completed/current tricks, pluck history and settings. Integrate
+// timer, pause, reset confirmation and recovery.
+// LINE COUNT:
+// Old: 2841
+// New: 2855
+// Difference: +14 (named scheduler replaces old timer callbacks; added state adapter and audit header).
+// UNTOUCHED:
+// Deck, quotas, legal play, AI strategy, dealer rotation,
+// pluck/scoring/tiebreak logic.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/demo2.js
 // CHANGE DATE: 2026-12-27 14:50:38 EST (UTC-0500)
 // ACTION: Full file replacement | High Stakes Pluck, Task 6
 // BASELINE: 18fc96d8 (Task 5 verified main)
@@ -306,7 +327,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function setAIDifficulty(level) {
     if (!["EASY", "NORMAL", "HARD"].includes(level)) return;
-    if (phase !== "PICK_DEALER") return;
+    if (!session.canAct() || phase !== "PICK_DEALER") return;
     AI_DIFFICULTY = level;
     updateDifficultyUI();
   }
@@ -385,6 +406,7 @@ document.addEventListener("DOMContentLoaded", () => {
     HIGH_STAKES: Object.freeze({ label: "High Stakes", quotas: Object.freeze([9, 5, 3]) })
   });
   let quotaMode = "CLASSIC";
+  let handNumber = 0;
   const quotaModeButtons = [];
 
   const players = [
@@ -409,53 +431,14 @@ document.addEventListener("DOMContentLoaded", () => {
   let engineBusy = false;
   let isBound = false;
   let lastDealtDeck = null;
-  let pendingAITimeout = null;
-  let pendingResolveTimeout = null;
-  let pendingEngineKick = null;
-  let pendingTrickAdvance = null;
-  let pendingNextHand = null;
-  let pendingPluckTimeout = null;
   let pluckEventBusy = false;
-  let pendingPhaseTimeout = null;
+  let lastPluckEvent = null;
   let currentTrickSnapshot = null;
   let completedTrickLog = [];
 
   function clearPendingAIAction() {
-    if (pendingPluckTimeout !== null) {
-      clearTimeout(pendingPluckTimeout);
-      pendingPluckTimeout = null;
-    }
+    session.clear();
     pluckEventBusy = false;
-    if (pendingPhaseTimeout !== null) {
-      clearTimeout(pendingPhaseTimeout);
-      pendingPhaseTimeout = null;
-    }
-
-    if (pendingAITimeout !== null) {
-      clearTimeout(pendingAITimeout);
-      pendingAITimeout = null;
-    }
-
-    if (pendingResolveTimeout !== null) {
-      clearTimeout(pendingResolveTimeout);
-      pendingResolveTimeout = null;
-    }
-
-    if (pendingEngineKick !== null) {
-      clearTimeout(pendingEngineKick);
-      pendingEngineKick = null;
-    }
-
-    if (pendingTrickAdvance !== null) {
-      clearTimeout(pendingTrickAdvance);
-      pendingTrickAdvance = null;
-    }
-
-    if (pendingNextHand !== null) {
-      clearTimeout(pendingNextHand);
-      pendingNextHand = null;
-    }
-
     engineBusy = false;
   }
 
@@ -486,7 +469,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function canBackCurrentTrick() {
-    return phase === "PLAY" &&
+    return !session.paused && phase === "PLAY" &&
       !gameOverTriggered &&
       currentTrickSnapshot &&
       trick.length > 0;
@@ -498,6 +481,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function restoreCurrentTrick() {
+    if (!session.canAct()) return;
     if (!canBackCurrentTrick()) {
       msg("Nothing to go back to.");
       renderAll();
@@ -582,6 +566,7 @@ document.addEventListener("DOMContentLoaded", () => {
     show(pluckPanelEl, false);
     show(trumpPanelEl, false);
     hidePluckEvent();
+    session.finish();
 
     const thresholdNames = thresholdPlayers.map(i => players[i].id).join(", ");
 
@@ -811,6 +796,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function hidePluckEvent() {
+    lastPluckEvent = null;
     clearPluckEventCardSuit();
     show(pluckEventPanelEl, false);
     setText(pluckEventTitleEl, "");
@@ -820,6 +806,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function showPluckEvent(data) {
+    lastPluckEvent = { ...data };
     if (!pluckEventPanelEl) return;
 
     clearPluckEventCardSuit();
@@ -881,45 +868,37 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function scheduleAIPluck(delay) {
     if (phase !== "PLUCK" || gameOverTriggered || pluckEventBusy ||
-        pendingPluckTimeout !== null || !pluckQueue.length ||
+        session.has("pluck") || !pluckQueue.length ||
         pluckQueue[0].pluckerIndex === 2) return;
-    pendingPluckTimeout = setTimeout(() => {
-      pendingPluckTimeout = null;
-      runOnePluck();
-    }, delay);
+    session.schedule("pluck", delay, "AI");
   }
 
   function completePluckResolution(pluckerI, pluckeeI, suit, res) {
-    // Manual confirmation and automatic AI actions share a single timer.
-    if (pendingPluckTimeout !== null) clearTimeout(pendingPluckTimeout);
+    // A completed exchange is never replayed after a pause or reload.
+    session.cancel("pluck");
     pluckEventBusy = true;
     msg(composeMsg(describePluckResult(pluckerI, pluckeeI, res)));
     showPluckEvent(buildPluckEventData(pluckerI, pluckeeI, suit, res));
+    session.schedule("pluck", PLUCK_EVENT_DELAY, "FINISH");
     renderAll();
-
-    pendingPluckTimeout = setTimeout(() => {
-      pendingPluckTimeout = null;
-      pluckEventBusy = false;
-      if (phase !== "PLUCK" || gameOverTriggered) return;
-      if (!pluckQueue.length) {
-        hidePluckEvent();
-        toTrumpPick();
-        renderAll();
-        if (phase === "PLAY") engineKick();
-        return;
-      }
-      renderAll();
-      scheduleAIPluck(140);
-    }, PLUCK_EVENT_DELAY);
   }
 
-  function schedulePhaseTransition(expectedPhase, action, delay) {
-    if (pendingPhaseTimeout !== null) clearTimeout(pendingPhaseTimeout);
-    pendingPhaseTimeout = setTimeout(() => {
-      pendingPhaseTimeout = null;
-      if (phase !== expectedPhase || gameOverTriggered) return;
-      action();
-    }, delay);
+  function finishPluckResolution() {
+    pluckEventBusy = false;
+    if (phase !== "PLUCK" || gameOverTriggered) return;
+    if (!pluckQueue.length) {
+      hidePluckEvent();
+      toTrumpPick();
+      renderAll();
+      if (phase === "PLAY") engineKick();
+      return;
+    }
+    renderAll();
+    scheduleAIPluck(140);
+  }
+
+  function schedulePhaseTransition(expectedPhase, nextPhase, delay) {
+    session.schedule("phase", delay, { expectedPhase, nextPhase });
   }
 
   // ---------- pluck messaging ----------
@@ -1178,11 +1157,11 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function canPlayTurn(pi) {
-    return phase === "PLAY" &&
+    return !session.paused && phase === "PLAY" &&
       !gameOverTriggered &&
       currentTrickSnapshot !== null &&
-      pendingTrickAdvance === null &&
-      pendingNextHand === null &&
+      !session.has("advance") &&
+      !session.has("next") &&
       trick.length < 3 &&
       turnIndex === pi &&
       !trick.some(t => t.playerIndex === pi);
@@ -1218,7 +1197,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (mayPlay) {
         cardEl.addEventListener("click", () => {
           // Ignore a queued click from an earlier rendering or trick.
-          if (!canPlayTurn(2) || !youHandEl.contains(cardEl)) return;
+          if (!session.canAct() || !canPlayTurn(2) || !youHandEl.contains(cardEl)) return;
           if (players[2].hand[item.realIdx] !== item.cardStr) return;
 
           const legalNow = legalCardsFor(2);
@@ -1227,7 +1206,7 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
           }
 
-          if (playCard(2, item.realIdx)) engineKick();
+          if (playCard(2, item.realIdx)) { engineKick(); session.checkpoint(); }
         }, { once: true });
       }
 
@@ -1280,12 +1259,13 @@ document.addEventListener("DOMContentLoaded", () => {
         b.type = "button";
         b.textContent = "No suit available, skip";
         b.addEventListener("click", () => {
-          if (phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
+          if (!session.canAct() || phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b)) return;
           const res = { ok:false, reason:`You had no unused suit to pluck. Pluck lost.` };
           pluckQueue.shift();
           activePluck = null;
           completePluckResolution(pluckerI, pluckeeI, null, res);
+          session.checkpoint();
         }, { once: true });
         pluckChoicesEl.appendChild(b);
         return;
@@ -1298,13 +1278,14 @@ document.addEventListener("DOMContentLoaded", () => {
         b.type = "button";
         b.textContent = `${suitName(s)} • Give ${give}`;
         b.addEventListener("click", () => {
-          if (phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
+          if (!session.canAct() || phase !== "PLUCK" || pluckEventBusy || activePluck !== entry ||
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b) ||
               !availablePluckSuits(pluckerI, pluckeeI).includes(s)) return;
           const res = attemptPluck(pluckerI, pluckeeI, s);
           pluckQueue.shift();
           activePluck = null;
           completePluckResolution(pluckerI, pluckeeI, s, res);
+          session.checkpoint();
         }, { once: true });
         pluckChoicesEl.appendChild(b);
       }
@@ -1415,7 +1396,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function setQuotaMode(mode) {
-    if (phase !== "PICK_DEALER" || !Object.hasOwn(QUOTA_MODES, mode)) return;
+    if (!session.canAct() || phase !== "PICK_DEALER" || !Object.hasOwn(QUOTA_MODES, mode)) return;
     quotaMode = mode;
     applyQuotasForDealer();
     renderAll();
@@ -1683,7 +1664,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function runOnePluck() {
-    if (phase !== "PLUCK" || gameOverTriggered || pluckEventBusy) return;
+    if (!session.canAct() || phase !== "PLUCK" || gameOverTriggered || pluckEventBusy) return;
     if (!pluckQueue.length) return;
     if (!activePluck) activePluck = pluckQueue[0];
 
@@ -1872,7 +1853,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function playCard(pi, handIdx) {
     // Validate both human and AI plays at the engine boundary,
     // before any cards or turn state can be changed.
-    if (!canPlayTurn(pi)) return false;
+    if (!session.canAct() || !canPlayTurn(pi)) return false;
     if (!Number.isInteger(handIdx) ||
         handIdx < 0 || handIdx >= players[pi].hand.length ||
         !legalCardsFor(pi).includes(handIdx)) return false;
@@ -2385,6 +2366,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     clearPendingAIAction();
     phase = "DEAL";
+    handNumber += 1;
     clearCurrentTrickSnapshot();
     hidePluckEvent();
     setText(phaseValEl, phaseDisplay(phase));
@@ -2397,16 +2379,10 @@ document.addEventListener("DOMContentLoaded", () => {
       pluckQueue = pendingPlucks.slice();
       pendingPlucks = null;
       activePluck = null;
-      schedulePhaseTransition("DEAL", () => {
-        toPluck();
-        renderAll();
-      }, 60);
+      schedulePhaseTransition("DEAL", "PLUCK", 60);
     } else {
       pendingPlucks = null;
-      schedulePhaseTransition("DEAL", () => {
-        toTrumpPick();
-        renderAll();
-      }, 60);
+      schedulePhaseTransition("DEAL", "TRUMP_PICK", 60);
     }
   }
 
@@ -2443,11 +2419,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const suit = chooseTrumpFromOwnHand(dealerIndex);
       setTrump(suit);
       msg(`${players[dealerIndex].id} selected trump: ${suitName(suit)}.`);
-      schedulePhaseTransition("TRUMP_PICK", () => {
-        toPlay();
-        renderAll();
-        engineKick();
-      }, 120);
+      schedulePhaseTransition("TRUMP_PICK", "PLAY", 120);
     } else {
       msg("You are dealer. Choose trump.");
     }
@@ -2507,13 +2479,7 @@ document.addEventListener("DOMContentLoaded", () => {
     msg(tiedMatch ? `${summary} Match tied. All three players continue for another full hand.` : summary);
     renderAll();
 
-    pendingNextHand = setTimeout(() => {
-      pendingNextHand = null;
-      if (gameOverTriggered || phase !== "PLAY") return;
-      rotateDealerLeft();
-      toDeal();
-      engineKick();
-    }, 1000);
+    session.schedule("next", 1000);
   }
 
   function resolveTrick() {
@@ -2537,88 +2503,25 @@ document.addEventListener("DOMContentLoaded", () => {
     msg(`${players[winner].id} wins the trick.`);
     renderAll();
 
-    pendingTrickAdvance = setTimeout(() => {
-      pendingTrickAdvance = null;
-      if (gameOverTriggered || phase !== "PLAY") return;
-
-      trick = [];
-      leadSuit = null;
-      turnIndex = winner;
-
-      if (players.every(p => p.hand.length === 0)) {
-        endOfHand();
-        return;
-      }
-
-      trickNumber += 1;
-      saveCurrentTrickSnapshot();
-      renderAll();
-      engineKick();
-    }, BETWEEN_TRICKS);
+    session.schedule("advance", BETWEEN_TRICKS, winner);
   }
 
   // ---------- engine ----------
   function engineStep() {
-    if (gameOverTriggered || phase !== "PLAY" ||
+    if (!session.canAct() || gameOverTriggered || phase !== "PLAY" ||
         currentTrickSnapshot === null || engineBusy ||
-        pendingTrickAdvance !== null || pendingNextHand !== null) return;
+        session.has("advance") || session.has("next")) return;
     engineBusy = true;
 
     try {
       if (trick.length === 3) {
-        pendingResolveTimeout = setTimeout(() => {
-          pendingResolveTimeout = null;
-
-          if (gameOverTriggered) {
-            engineBusy = false;
-            return;
-          }
-
-          if (phase !== "PLAY") {
-            engineBusy = false;
-            return;
-          }
-
-          if (trick.length !== 3 || currentTrickSnapshot === null) {
-            engineBusy = false;
-            return;
-          }
-
-          resolveTrick();
-          engineBusy = false;
-        }, RESOLVE_DELAY);
+        session.schedule("resolve", RESOLVE_DELAY);
         return;
       }
-
       if (turnIndex !== 2) {
-        const pi = turnIndex;
-        pendingAITimeout = setTimeout(() => {
-          pendingAITimeout = null;
-
-          if (gameOverTriggered) {
-            engineBusy = false;
-            return;
-          }
-
-          if (phase !== "PLAY") {
-            engineBusy = false;
-            return;
-          }
-
-          if (!canPlayTurn(pi)) {
-            engineBusy = false;
-            return;
-          }
-
-          const idx = aiChooseIndex(pi);
-          const played = playCard(pi, idx);
-          engineBusy = false;
-          if (played) engineKick();
-          else fail(`Invalid AI play rejected for ${players[pi].id}.`);
-        }, AI_DELAY);
+        session.schedule("ai", AI_DELAY, turnIndex);
         return;
       }
-
       engineBusy = false;
     } catch (e) {
       engineBusy = false;
@@ -2627,20 +2530,69 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function engineKick() {
-    if (gameOverTriggered || phase !== "PLAY" ||
+    if (!session.canAct() || gameOverTriggered || phase !== "PLAY" ||
         currentTrickSnapshot === null || engineBusy ||
-        pendingEngineKick !== null ||
-        pendingTrickAdvance !== null || pendingNextHand !== null) return;
+        session.has("kick") || session.has("advance") || session.has("next")) return;
+    session.schedule("kick", 0);
+  }
 
-    pendingEngineKick = setTimeout(() => {
-      pendingEngineKick = null;
-      engineStep();
-    }, 0);
+  function runSessionAction(name, data) {
+    switch (name) {
+      case "phase":
+        if (phase !== data.expectedPhase || gameOverTriggered) return;
+        if (data.nextPhase === "PLUCK") toPluck();
+        else if (data.nextPhase === "TRUMP_PICK") toTrumpPick();
+        else if (data.nextPhase === "PLAY") { toPlay(); engineKick(); }
+        renderAll();
+        break;
+      case "pluck":
+        if (data === "AI") runOnePluck();
+        else if (data === "FINISH") finishPluckResolution();
+        break;
+      case "next":
+        if (gameOverTriggered || phase !== "PLAY") return;
+        rotateDealerLeft();
+        toDeal();
+        engineKick();
+        break;
+      case "advance":
+        if (gameOverTriggered || phase !== "PLAY") return;
+        trick = [];
+        leadSuit = null;
+        turnIndex = data;
+        if (players.every(p => p.hand.length === 0)) { endOfHand(); return; }
+        trickNumber += 1;
+        saveCurrentTrickSnapshot();
+        renderAll();
+        engineKick();
+        break;
+      case "resolve":
+        if (!gameOverTriggered && phase === "PLAY" &&
+            trick.length === 3 && currentTrickSnapshot !== null) resolveTrick();
+        engineBusy = false;
+        break;
+      case "ai":
+        if (gameOverTriggered || phase !== "PLAY" || !canPlayTurn(data)) {
+          engineBusy = false;
+          return;
+        }
+        const idx = aiChooseIndex(data);
+        const played = playCard(data, idx);
+        engineBusy = false;
+        if (played) engineKick();
+        else fail(`Invalid AI play rejected for ${players[data].id}.`);
+        break;
+      case "kick":
+        engineStep();
+        break;
+    }
   }
 
   // ---------- reset ----------
   function resetToPick() {
     clearPendingAIAction();
+    handNumber = 0;
+    lastDealtDeck = null;
     firstHandDone = false;
     pendingPlucks = null;
     pluckQueue = [];
@@ -2706,7 +2658,7 @@ document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll(".gameLengthBtn").forEach(btn => {
       if (btn.dataset.aiDifficulty) return;
       btn.addEventListener("click", () => {
-        if (phase !== "PICK_DEALER") return;
+        if (!session.canAct() || phase !== "PICK_DEALER") return;
         const value = parseInt(btn.dataset.threshold, 10);
         if (!Number.isFinite(value)) return;
         setGameThreshold(value);
@@ -2714,13 +2666,13 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     pickBtn.addEventListener("click", () => {
-      if (phase !== "PICK_DEALER") return;
+      if (!session.canAct() || phase !== "PICK_DEALER") return;
       doPick();
       renderAll();
     });
 
     pickReBtn.addEventListener("click", () => {
-      if (phase !== "PICK_DEALER") return;
+      if (!session.canAct() || phase !== "PICK_DEALER") return;
       doPick();
       renderAll();
     });
@@ -2732,6 +2684,7 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
 
+      if (!session.start()) return;
       applyQuotasForDealer();
       setDealer(dealerIndex);
 
@@ -2744,17 +2697,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
       toDeal();
       engineKick();
+      session.checkpoint();
     });
 
     pluckNextBtn.addEventListener("click", () => {
-      if (phase !== "PLUCK") return;
+      if (!session.canAct() || phase !== "PLUCK") return;
       runOnePluck();
       renderAll();
+      session.checkpoint();
     });
 
     trumpPanelEl.querySelectorAll("button[data-trump]").forEach(btn => {
       btn.addEventListener("click", () => {
-        if (phase !== "TRUMP_PICK") return;
+        if (!session.canAct() || phase !== "TRUMP_PICK") return;
         if (dealerIndex !== 2) return;
         if (trumpSuit) return;
 
@@ -2764,38 +2719,96 @@ document.addEventListener("DOMContentLoaded", () => {
         setTrump(s);
         setText(trumpStatusEl, `Trump set: ${suitName(s)}.`);
         msg(`You selected trump: ${suitName(s)}.`);
-        schedulePhaseTransition("TRUMP_PICK", () => {
-          toPlay();
-          renderAll();
-          engineKick();
-        }, 150);
+        schedulePhaseTransition("TRUMP_PICK", "PLAY", 150);
+        session.checkpoint();
       });
     });
 
     if (resetBtn) {
       resetBtn.addEventListener("click", () => {
-        resetToPick();
+        session.requestNew();
       });
     }
 
     if (backTrickBtn) {
       backTrickBtn.addEventListener("click", () => {
-        restoreCurrentTrick();
+        session.act(restoreCurrentTrick);
       });
     }
 
     if (reviewDealBtn) {
       reviewDealBtn.addEventListener("click", () => {
-        reviewCurrentDeal();
+        session.act(reviewCurrentDeal);
       });
     }
 
     if (newGameBtn) {
       newGameBtn.addEventListener("click", () => {
-        resetToPick();
+        session.requestNew();
       });
     }
   }
+
+  // ---------- Task 7: serializable game/session adapter ----------
+  function captureSessionState() {
+    return {
+      handNumber, quotaMode, dealerIndex, phase, firstHandDone, trumpSuit, trumpOpen,
+      trickNumber, turnIndex, leadSuit, trick, players: players.map(p => ({ ...p, hand: p.hand.slice() })),
+      pendingPlucks, pluckQueue, activePluck: activePluck !== null,
+      usedSuits: Array.from(pluckSuitUsedByPair, ([key, suits]) => [key, [...suits]]),
+      message: msgEl?.textContent || "",
+      threshold: GAME_THRESHOLD, difficulty: AI_DIFFICULTY, gameTotals,
+      lastDealtDeck, currentTrickSnapshot, completedTrickLog, lastPluckEvent, pluckEventBusy
+    };
+  }
+
+  function restoreSessionState(s) {
+    handNumber = s.handNumber;
+    quotaMode = s.quotaMode;
+    dealerIndex = s.dealerIndex;
+    firstHandDone = s.firstHandDone;
+    trumpSuit = s.trumpSuit;
+    trumpOpen = s.trumpOpen;
+    trickNumber = s.trickNumber;
+    turnIndex = s.turnIndex;
+    leadSuit = s.leadSuit;
+    trick = s.trick;
+    s.players.forEach((p, i) => Object.assign(players[i], p));
+    pendingPlucks = s.pendingPlucks;
+    pluckQueue = s.pluckQueue;
+    activePluck = s.activePluck ? pluckQueue[0] : null;
+    pluckSuitUsedByPair = new Map(s.usedSuits.map(([key, suits]) => [key, new Set(suits)]));
+    engineBusy = session.has("ai") || session.has("resolve");
+    pickBtn.disabled = pickReBtn.disabled = pickOkBtn.disabled = true;
+    phase = s.phase;
+    gameOverTriggered = false;
+    setGameThreshold(s.threshold);
+    AI_DIFFICULTY = s.difficulty;
+    s.gameTotals.forEach((p, i) => Object.assign(gameTotals[i], p));
+    lastDealtDeck = s.lastDealtDeck;
+    currentTrickSnapshot = s.currentTrickSnapshot;
+    completedTrickLog = s.completedTrickLog;
+    pluckEventBusy = s.pluckEventBusy;
+    if (s.lastPluckEvent) showPluckEvent(s.lastPluckEvent); else hidePluckEvent();
+    show(pickPanelEl, false);
+    show(pluckPanelEl, phase === "PLUCK");
+    show(trumpPanelEl, phase === "TRUMP_PICK");
+    show(gameOverModalEl, false);
+    msg(s.message);
+    renderAll();
+  }
+
+  const session = window.PluckGameSession.create({
+    kind: "arena",
+    jobNames: ["phase", "pluck", "next", "advance", "resolve", "ai", "kick"],
+    capture: captureSessionState,
+    validate: (state, jobs) => window.PluckGameSession.validate(state, jobs, makeDeck51(), QUOTA_MODES, true),
+    restore: restoreSessionState,
+    run: runSessionAction,
+    render: renderAll,
+    reset: resetToPick,
+    summary: () => `${quotaModeLabel()} • Hand ${handNumber} • Trick ${Math.min(trickNumber, TOTAL_TRICKS)}/${TOTAL_TRICKS}`
+  });
 
   // ---------- boot ----------
   function boot() {
@@ -2835,6 +2848,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setText(phaseValEl, phaseDisplay(phase));
     msg("Pick dealer to begin.");
     renderAll();
+    session.boot();
   }
 
   boot();

@@ -1,3 +1,23 @@
+/*
+=========================================================
+FILE: docs/css/style.css
+CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
+ACTION: Full file replacement | Task 7, Game Management
+BASELINE: f87f2f30 (Task 6 verified main)
+ISSUE / ROOT CAUSE:
+Session controls and pause confirmation need responsive, scoped styles.
+FIX:
+Append styles for the clock, toolbar, dialog and final duration. Existing
+CSS remains byte-for-byte intact after the new audit header.
+LINE COUNT:
+Old: 1545
+New: 1647
+Difference: +102 (new session feature and audit header).
+UNTOUCHED:
+All original card, rail, seat, table, navigation and page styles.
+=========================================================
+*/
+
 /* =========================================================
 FILE: docs/css/style.css
 CHANGE DATE: 2026-12-26 13:45:54 EST (UTC-0500)
@@ -1542,4 +1562,86 @@ body.demo2 .feltTable .seat-bottom .seatName {
     border-radius: 7px;
     font-size: .85rem;
   }
+}
+
+/* Task 7 session controls. Keep all existing table and card styles intact. */
+.sessionControls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+body.demo2 .sessionControls {
+  width: min(1100px, 100%);
+  margin: 8px auto;
+  justify-content: center;
+}
+.sessionTime,
+.sessionFinalTime {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: #e8d49a;
+}
+.sessionTime {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.sessionTime > span:first-child {
+  color: #d8e2f0;
+  font-weight: 400;
+}
+.sessionSaveStatus {
+  flex-basis: 100%;
+  color: #f3c66c;
+  font-size: .9rem;
+}
+.sessionSaveStatus:empty { display: none; }
+.sessionDialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #b7923b;
+  border-radius: 16px;
+  color: #f2f4f8;
+  background: #101a2e;
+  box-shadow: 0 16px 50px #0008;
+  text-align: center;
+}
+.sessionDialog::backdrop { background: rgba(0, 0, 0, .76); }
+.sessionDialogInner { padding: 24px; }
+.sessionDialog h2 { margin: 0 0 12px; }
+.sessionDialogClock {
+  font-size: clamp(1.6rem, 6vw, 2.25rem);
+  color: #e8d49a;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.sessionDialog p { margin: 14px 0; overflow-wrap: anywhere; }
+.sessionDialogButtons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sessionDialogButtons .btn {
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  box-sizing: border-box;
+}
+.sessionDialogButtons [hidden] { display: none; }
+.sessionDialogButtons #sessionResumeBtn:not(:disabled) {
+  background: linear-gradient(145deg, #d4b254, #b7923b);
+  color: #101624;
+}
+.sessionFinalTime { margin: 10px 0; }
+@media (max-width: 600px) {
+  .sessionDialogInner { padding: 16px; }
+  .sessionControls { gap: 6px; }
+  .sessionTime { font-size: .95rem; }
 }

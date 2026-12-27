@@ -1,3 +1,23 @@
+<!--
+=========================================================
+FILE: docs/game.html
+CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
+ACTION: Full file replacement | Task 7, Game Management
+BASELINE: f87f2f30 (Task 6 verified main)
+ISSUE / ROOT CAUSE:
+Practice had no timer or pause/resume interface.
+FIX:
+Add clock, Pause and resume/discard dialog. Load session manager before
+game engine and version updated resources.
+LINE COUNT:
+Old: 233
+New: 272
+Difference: +39 (new session feature and audit header).
+UNTOUCHED:
+Existing practice layout, seats, navigation and gameplay controls.
+=========================================================
+-->
+
 <!-- =========================================================
 FILE: docs/game.html
 CHANGE DATE: 2026-12-26 13:25:28 EST (UTC-0500)
@@ -34,7 +54,7 @@ UNTOUCHED:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Practice Pluck</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=task7" />
 </head>
 
 <body>
@@ -173,7 +193,12 @@ UNTOUCHED:
           <div id="turnBanner" class="turnBanner" style="margin-top:10px;"></div>
 
           <div class="buttons" style="margin-top:12px; justify-content:flex-start;">
-            <button class="btn btn-secondary" id="resetBtn">Reset (New Deal)</button>
+            <button class="btn btn-secondary" id="resetBtn">Start New Game</button>
+            <div class="sessionControls" aria-label="Game session">
+              <div class="sessionTime"><span>Elapsed</span> <span id="sessionClock" role="timer" aria-label="Active gameplay duration">00:00:00</span></div>
+              <button class="btn btn-secondary" id="sessionPauseBtn" type="button" disabled>Pause</button>
+              <span id="sessionSaveStatus" class="sessionSaveStatus" role="status"></span>
+            </div>
           </div>
         </div>
 
@@ -228,6 +253,20 @@ UNTOUCHED:
     <footer class="footer">© 2026 Pluck The Card Game</footer>
   </main>
 
-  <script src="js/game.js"></script>
+  <dialog id="sessionDialog" class="sessionDialog" aria-labelledby="sessionDialogTitle" aria-describedby="sessionDialogDetail">
+    <div class="sessionDialogInner">
+      <h2 id="sessionDialogTitle">Game Paused</h2>
+      <div id="sessionDialogClock" class="sessionDialogClock">00:00:00</div>
+      <p id="sessionDialogDetail"></p>
+      <div class="sessionDialogButtons">
+        <button class="btn" id="sessionResumeBtn" type="button">Resume Game</button>
+        <button class="btn btn-secondary" id="sessionNewBtn" type="button">Start New Game</button>
+        <button class="btn btn-secondary" id="sessionCancelDiscardBtn" type="button" hidden>Keep Saved Game</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="js/game-session.js?v=task7"></script>
+  <script src="js/game.js?v=task7"></script>
 </body>
 </html>

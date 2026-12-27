@@ -1,5 +1,26 @@
 // =========================================================
 // FILE: docs/js/game.js
+// CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
+// ACTION: Full file replacement | Task 7, Game Management
+// BASELINE: f87f2f30 (Task 6 verified main)
+// ISSUE / ROOT CAUSE:
+// Practice timers were untracked; stale callbacks could mutate a reset or
+// restored hand.
+// FIX:
+// Use named session continuations; guard stale/illegal card input and double
+// trick resolution. Save the exact practice state, timer, pluck history and
+// selected mode.
+// LINE COUNT:
+// Old: 1205
+// New: 1320
+// Difference: +115 (named scheduler replaces old timer callbacks; added state adapter and audit header).
+// UNTOUCHED:
+// Classic and High Stakes quotas, deal, dealer rotation, pluck/trump/follow-
+// suit rules and AI strategy.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/game.js
 // CHANGE DATE: 2026-12-27 14:50:38 EST (UTC-0500)
 // ACTION: Full file replacement | High Stakes Pluck, Task 6
 // BASELINE: 18fc96d8 (Task 5 verified main)
@@ -239,6 +260,7 @@
     HIGH_STAKES: Object.freeze({ label: "High Stakes", quotas: Object.freeze([9, 5, 3]) })
   });
   let quotaMode = "CLASSIC";
+  let handNumber = 0;
   const quotaModeButtons = [];
 
   const players = [
@@ -323,7 +345,7 @@
   }
 
   function setQuotaMode(mode) {
-    if (phase !== "PICK_DEALER" || !Object.hasOwn(QUOTA_MODES, mode)) return;
+    if (!session.canAct() || phase !== "PICK_DEALER" || !Object.hasOwn(QUOTA_MODES, mode)) return;
     quotaMode = mode;
     applyQuotasForDealer();
     render();
@@ -451,11 +473,11 @@
     const displayHand = sortHandForDisplay(players[2].hand);
 
     let legal = [];
-    if (phase === "PLAY" && turnIndex === 2) legal = legalCardsFor(2);
+    if (canPlayTurn(2)) legal = legalCardsFor(2);
 
     for (const card of displayHand) {
       const realIdx = players[2].hand.indexOf(card); // ok for demo (unique strings most of the time)
-      const playable = (phase === "PLAY" && turnIndex === 2);
+      const playable = canPlayTurn(2);
       const disabled = !playable || !legal.includes(realIdx);
 
       const face = makeCardFace(card, disabled);
@@ -463,13 +485,12 @@
       face.addEventListener("pointerdown", (e) => {
         e.preventDefault();
         if (disabled) return;
-        if (!(phase === "PLAY" && turnIndex === 2)) return;
+        if (!session.canAct() || !canPlayTurn(2) || !handEl.contains(face) || players[2].hand[realIdx] !== card) return;
 
         const legalNow = legalCardsFor(2);
         if (!legalNow.includes(realIdx)) { msg(illegalReason(2, card)); return; }
 
-        playCard(2, realIdx);
-        engineKick();
+        if (playCard(2, realIdx)) { engineKick(); session.checkpoint(); }
       }, { passive:false });
 
       handEl.appendChild(face);
@@ -725,13 +746,14 @@
         b.className = "btn";
         b.textContent = "No suit available (Skip)";
         b.onclick = () => {
-          if (phase !== "PLUCK" || activePluck !== entry ||
+          if (!session.canAct() || phase !== "PLUCK" || activePluck !== entry ||
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b)) return;
           msg("No unused suit available. Pluck lost.");
           pluckQueue.shift();
           activePluck = null;
           if (!pluckQueue.length) toTrumpPick();
           render();
+          session.checkpoint();
         };
         pluckChoicesEl.appendChild(b);
         return;
@@ -743,7 +765,7 @@
         b.className = "btn";
         b.textContent = `${suitName(s)} • Give: ${give}`;
         b.onclick = () => {
-          if (phase !== "PLUCK" || activePluck !== entry ||
+          if (!session.canAct() || phase !== "PLUCK" || activePluck !== entry ||
               pluckQueue[0] !== entry || !pluckChoicesEl.contains(b) ||
               !availablePluckSuits(pluckerI, pluckeeI).includes(s)) return;
           const res = attemptPluck(pluckerI, pluckeeI, s);
@@ -755,6 +777,7 @@
           activePluck = null;
           if (!pluckQueue.length) toTrumpPick();
           render();
+          session.checkpoint();
         };
         pluckChoicesEl.appendChild(b);
       }
@@ -766,7 +789,7 @@
   }
 
   function runOnePluck(){
-    if (phase !== "PLUCK") return;
+    if (!session.canAct() || phase !== "PLUCK") return;
     if (!pluckQueue.length) return;
     if (!activePluck) activePluck = pluckQueue[0];
 
@@ -849,7 +872,7 @@
     const btns = trumpPanelEl.querySelectorAll("button[data-trump]");
     btns.forEach(b => {
       b.onclick = () => {
-        if (phase !== "TRUMP_PICK") return;
+        if (!session.canAct() || phase !== "TRUMP_PICK") return;
         if (trumpSuit) return;
         if (dealerIndex !== 2) return; // only YOU click if YOU are dealer
         const suit = b.getAttribute("data-trump");
@@ -860,6 +883,7 @@
         toPlay();
         render();
         engineKick();
+        session.checkpoint();
       };
     });
   }
@@ -940,9 +964,19 @@
     return bestPi;
   }
 
+  // Prevent a stale player/AI action from changing a paused, completed,
+  // or already resolving trick. The existing legal-card rules are unchanged.
+  function canPlayTurn(pi) {
+    return !session.paused && phase === "PLAY" && !session.has("advance") &&
+      !session.has("next") && turnIndex === pi && trick.length < 3 &&
+      !trick.some(t => t.playerIndex === pi);
+  }
+
   function playCard(pi, handIdx){
+    if (!session.canAct() || !canPlayTurn(pi) || !Number.isInteger(handIdx) ||
+        !legalCardsFor(pi).includes(handIdx)) return false;
     const cardStr = players[pi].hand.splice(handIdx, 1)[0];
-    if (!cardStr) return;
+    if (!cardStr) return false;
 
     if (trick.length === 0) setLeadSuitFromFirst(cardStr);
     trick.push({ playerIndex: pi, cardStr });
@@ -950,6 +984,7 @@
 
     turnIndex = (turnIndex + 1) % 3;
     render();
+    return true;
   }
 
   // AI: tries to win if needs tricks, else dump low
@@ -1014,7 +1049,10 @@
 
   // ---------- engine ----------
   function toDeal(){
+    session.clear();
+    engineBusy = false;
     setPhase("DEAL");
+    handNumber += 1;
     msg("Dealing...");
     dealHand();
 
@@ -1023,10 +1061,10 @@
       pluckQueue = pendingPlucks.slice();
       pendingPlucks = null;
       activePluck = null;
-      setTimeout(() => { toPluck(); render(); }, 60);
+      session.schedule("phase", 60, { expectedPhase: "DEAL", nextPhase: "PLUCK" });
     } else {
       pendingPlucks = null;
-      setTimeout(() => { toTrumpPick(); render(); }, 60);
+      session.schedule("phase", 60, { expectedPhase: "DEAL", nextPhase: "TRUMP_PICK" });
     }
 
     render();
@@ -1046,7 +1084,7 @@
       const suit = chooseTrumpFromOwnHand(caller);
       setTrump(suit);
       msg(`${players[caller].id} selected trump: ${suitName(suit)}.`);
-      setTimeout(() => { toPlay(); render(); engineKick(); }, 120);
+      session.schedule("phase", 120, { expectedPhase: "TRUMP_PICK", nextPhase: "PLAY" });
     } else {
       msg("You are dealer. Pick trump.");
     }
@@ -1079,62 +1117,36 @@
     msg("Hand complete. Dealing next hand...");
     render();
 
-    setTimeout(() => {
-      toDeal();
-      engineKick();
-    }, 650);
+    session.schedule("next", 650);
   }
 
   function resolveTrick(){
+    if (phase !== "PLAY" || trick.length !== 3 || session.has("advance") ||
+        new Set(trick.map(t => t.playerIndex)).size !== 3) return;
     const winner = evaluateTrickWinner();
     players[winner].tricks += 1;
 
     msg(`${players[winner].id} wins the trick.`);
     render();
 
-    setTimeout(() => {
-      trick = [];
-      leadSuit = null;
-      turnIndex = winner;
-      trickNumber += 1;
-
-      if (players.every(p => p.hand.length === 0)){
-        endOfHand();
-        return;
-      }
-
-      render();
-      engineKick();
-    }, BETWEEN_TRICKS);
+    session.schedule("advance", BETWEEN_TRICKS, winner);
   }
 
   function engineStep(){
-    if (engineBusy) return;
+    if (!session.canAct() || phase !== "PLAY" || engineBusy ||
+        session.has("advance") || session.has("next")) return;
     engineBusy = true;
 
     try {
-      if (phase !== "PLAY"){ engineBusy = false; return; }
-
       if (trick.length === 3){
-        setTimeout(() => { resolveTrick(); engineBusy = false; }, RESOLVE_DELAY);
+        session.schedule("resolve", RESOLVE_DELAY);
         return;
       }
-
       if (turnIndex !== 2){
-        const pi = turnIndex;
-        setTimeout(() => {
-          if (phase !== "PLAY"){ engineBusy = false; return; }
-          const idx = aiChooseIndex(pi);
-          playCard(pi, idx);
-          engineBusy = false;
-          engineKick();
-        }, AI_DELAY);
+        session.schedule("ai", AI_DELAY, turnIndex);
         return;
       }
-
-      engineBusy = false; // your turn: wait for tap
-      return;
-
+      engineBusy = false;
     } catch (e){
       engineBusy = false;
       err("Engine crashed: " + (e?.message || e));
@@ -1142,11 +1154,63 @@
   }
 
   function engineKick(){
-    setTimeout(engineStep, 0);
+    if (!session.canAct() || phase !== "PLAY" || engineBusy ||
+        session.has("kick") || session.has("advance") || session.has("next")) return;
+    session.schedule("kick", 0);
+  }
+
+  function runSessionAction(name, data) {
+    switch (name) {
+      case "phase":
+        if (phase !== data.expectedPhase) return;
+        if (data.nextPhase === "PLUCK") toPluck();
+        else if (data.nextPhase === "TRUMP_PICK") toTrumpPick();
+        else if (data.nextPhase === "PLAY") { toPlay(); engineKick(); }
+        render();
+        break;
+      case "next":
+        if (phase !== "PLAY") return;
+        toDeal();
+        engineKick();
+        break;
+      case "advance":
+        if (phase !== "PLAY") return;
+        trick = [];
+        leadSuit = null;
+        turnIndex = data;
+        trickNumber += 1;
+        if (players.every(p => p.hand.length === 0)){ endOfHand(); return; }
+        render();
+        engineKick();
+        break;
+      case "resolve":
+        if (phase === "PLAY") resolveTrick();
+        engineBusy = false;
+        break;
+      case "ai":
+        if (phase !== "PLAY" || !canPlayTurn(data)){ engineBusy = false; return; }
+        const idx = aiChooseIndex(data);
+        const played = playCard(data, idx);
+        engineBusy = false;
+        if (played) engineKick();
+        break;
+      case "kick":
+        engineStep();
+        break;
+    }
   }
 
   // ---------- events ----------
-  on(resetBtn, "click", () => {
+  function resetToPick() {
+    session.clear();
+    engineBusy = false;
+    handNumber = 0;
+    trick = [];
+    leadSuit = null;
+    trickNumber = 0;
+    turnIndex = 0;
+    trumpOpen = false;
+    pluckSuitUsedByPair = new Map();
     firstHandDone = false;
     pendingPlucks = null;
     pluckQueue = [];
@@ -1155,7 +1219,7 @@
     trumpSuit = null;
     trumpOpen = false;
 
-    players.forEach(p => { p.hand=[]; p.tricks=0; });
+    players.forEach(p => { p.hand=[]; p.tricks=0; p.plucksEarned=0; p.plucksSuffered=0; });
 
     dealerIndex = null;
     updateDealerLabels();
@@ -1164,12 +1228,13 @@
     setPhase("PICK_DEALER");
     msg("Reset. Pick dealer to begin.");
     render();
-  });
+  }
 
-  on(pluckNextBtn, "click", () => runOnePluck());
+  on(resetBtn, "click", () => session.requestNew());
+  on(pluckNextBtn, "click", () => session.act(runOnePluck));
 
-  if (pickBtn) pickBtn.onclick = () => { if (phase !== "PICK_DEALER") return; doPick(); render(); };
-  if (pickReBtn) pickReBtn.onclick = () => { if (phase !== "PICK_DEALER") return; doPick(); render(); };
+  if (pickBtn) pickBtn.onclick = () => { if (!session.canAct() || phase !== "PICK_DEALER") return; doPick(); render(); };
+  if (pickReBtn) pickReBtn.onclick = () => { if (!session.canAct() || phase !== "PICK_DEALER") return; doPick(); render(); };
 
   if (pickOkBtn) {
     pickOkBtn.onclick = () => {
@@ -1178,6 +1243,7 @@
         setText(pickStatusEl, "No dealer set. Pick again.");
         return;
       }
+      if (!session.start()) return;
       applyQuotasForDealer();
       updateDealerLabels();
 
@@ -1190,8 +1256,56 @@
 
       toDeal();
       engineKick();
+      session.checkpoint();
     };
   }
+
+  // ---------- Task 7: serializable game/session adapter ----------
+  function captureSessionState() {
+    return {
+      handNumber, quotaMode, dealerIndex, phase, firstHandDone, trumpSuit, trumpOpen,
+      trickNumber, turnIndex, leadSuit, trick, players: players.map(p => ({ ...p, hand: p.hand.slice() })),
+      pendingPlucks, pluckQueue, activePluck: activePluck !== null,
+      usedSuits: Array.from(pluckSuitUsedByPair, ([key, suits]) => [key, [...suits]]),
+      message: $("msg")?.textContent || "",
+    };
+  }
+
+  function restoreSessionState(s) {
+    handNumber = s.handNumber;
+    quotaMode = s.quotaMode;
+    dealerIndex = s.dealerIndex;
+    firstHandDone = s.firstHandDone;
+    trumpSuit = s.trumpSuit;
+    trumpOpen = s.trumpOpen;
+    trickNumber = s.trickNumber;
+    turnIndex = s.turnIndex;
+    leadSuit = s.leadSuit;
+    trick = s.trick;
+    s.players.forEach((p, i) => Object.assign(players[i], p));
+    pendingPlucks = s.pendingPlucks;
+    pluckQueue = s.pluckQueue;
+    activePluck = s.activePluck ? pluckQueue[0] : null;
+    pluckSuitUsedByPair = new Map(s.usedSuits.map(([key, suits]) => [key, new Set(suits)]));
+    engineBusy = session.has("ai") || session.has("resolve");
+    pickBtn.disabled = pickReBtn.disabled = pickOkBtn.disabled = true;
+    setPhase(s.phase);
+    updateDealerLabels();
+    msg(s.message);
+    render();
+  }
+
+  const session = window.PluckGameSession.create({
+    kind: "practice",
+    jobNames: ["phase", "next", "advance", "resolve", "ai", "kick"],
+    capture: captureSessionState,
+    validate: (state, jobs) => window.PluckGameSession.validate(state, jobs, makeDeck51(), QUOTA_MODES, false),
+    restore: restoreSessionState,
+    run: runSessionAction,
+    render: render,
+    reset: resetToPick,
+    summary: () => `${quotaModeLabel()} • Hand ${handNumber} • Trick ${Math.min(trickNumber, TOTAL_TRICKS)}/${TOTAL_TRICKS}`
+  });
 
   wireTrumpButtons();
 
@@ -1201,5 +1315,6 @@
   setPhase("PICK_DEALER");
   msg("Pick dealer to begin.");
   render();
+  session.boot();
 
 })();
