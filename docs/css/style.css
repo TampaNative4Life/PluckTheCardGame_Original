@@ -1,6 +1,26 @@
 /*
 =========================================================
 FILE: docs/css/style.css
+CHANGE DATE: 2026-12-27 15:24:08 EST (UTC-0500)
+ACTION: Full file replacement | Task 7A, Practice corrections
+BASELINE: f1aee4de (Task 7 verified main)
+ISSUE / ROOT CAUSE:
+Practice controls were approximately 2000px down a narrow screen.
+FIX:
+Scope a responsive session dock to the Practice header at 980px
+and below. Keep the desktop and all Arena styling unchanged.
+LINE COUNT:
+Old: 1647
+New: 1685
+Difference: +38 (targeted correction and audit header).
+UNTOUCHED:
+All previously existing CSS, including card and table geometry.
+=========================================================
+*/
+
+/*
+=========================================================
+FILE: docs/css/style.css
 CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 ACTION: Full file replacement | Task 7, Game Management
 BASELINE: f87f2f30 (Task 6 verified main)
@@ -1644,4 +1664,22 @@ body.demo2 .sessionControls {
   .sessionDialogInner { padding: 16px; }
   .sessionControls { gap: 6px; }
   .sessionTime { font-size: .95rem; }
+}
+
+
+/* Task 7A: Practice only. The live clock remains in the sticky header
+   at the same breakpoint that stacks the Practice side panel. */
+.practiceSessionDock[hidden] { display: none; }
+@media (max-width: 980px) {
+  .practiceNav { flex-wrap: wrap; row-gap: 8px; }
+  .practiceNav .practiceSessionDock:not([hidden]) {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    border-top: 1px solid rgba(255,255,255,.08);
+    padding-top: 6px;
+  }
+  .practiceNav .practiceSessionDock .sessionControls {
+    justify-content: center;
+  }
 }

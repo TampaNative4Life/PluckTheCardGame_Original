@@ -1,6 +1,27 @@
 <!--
 =========================================================
 FILE: docs/game.html
+CHANGE DATE: 2026-12-27 15:24:08 EST (UTC-0500)
+ACTION: Full file replacement | Task 7A, Practice corrections
+BASELINE: f1aee4de (Task 7 verified main)
+ISSUE / ROOT CAUSE:
+The stacked Practice layout pushes timer controls below the fold.
+FIX:
+Provide a narrow-screen dock in the existing sticky header. Preserve
+the desktop toolbar and one set of existing timer/control IDs.
+Version the changed stylesheet and Practice engine.
+LINE COUNT:
+Old: 272
+New: 294
+Difference: +22 (targeted correction and audit header).
+UNTOUCHED:
+All other Practice markup, desktop layout and Arena files.
+=========================================================
+-->
+
+<!--
+=========================================================
+FILE: docs/game.html
 CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 ACTION: Full file replacement | Task 7, Game Management
 BASELINE: f87f2f30 (Task 6 verified main)
@@ -54,12 +75,12 @@ UNTOUCHED:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Practice Pluck</title>
-  <link rel="stylesheet" href="css/style.css?v=task7" />
+  <link rel="stylesheet" href="css/style.css?v=task7a" />
 </head>
 
 <body>
 
-  <header class="nav">
+  <header class="nav practiceNav">
     <div class="navLeft">
       <a class="brand" href="index.html" aria-label="Pluck Home">
         <img src="images/logo.png" alt="Pluck The Card Game Logo" class="logo" />
@@ -75,6 +96,7 @@ UNTOUCHED:
       <a href="learn-pluck.html">Learn Pluck</a>
       <a href="about.html">About</a>
     </nav>
+    <div id="practiceSessionDock" class="practiceSessionDock" hidden></div>
   </header>
 
   <main class="container">
@@ -192,9 +214,9 @@ UNTOUCHED:
 
           <div id="turnBanner" class="turnBanner" style="margin-top:10px;"></div>
 
-          <div class="buttons" style="margin-top:12px; justify-content:flex-start;">
+          <div class="buttons" id="practiceSessionHome" style="margin-top:12px; justify-content:flex-start;">
             <button class="btn btn-secondary" id="resetBtn">Start New Game</button>
-            <div class="sessionControls" aria-label="Game session">
+            <div class="sessionControls" id="practiceSessionControls" aria-label="Game session">
               <div class="sessionTime"><span>Elapsed</span> <span id="sessionClock" role="timer" aria-label="Active gameplay duration">00:00:00</span></div>
               <button class="btn btn-secondary" id="sessionPauseBtn" type="button" disabled>Pause</button>
               <span id="sessionSaveStatus" class="sessionSaveStatus" role="status"></span>
@@ -267,6 +289,6 @@ UNTOUCHED:
   </dialog>
 
   <script src="js/game-session.js?v=task7"></script>
-  <script src="js/game.js?v=task7"></script>
+  <script src="js/game.js?v=task7a"></script>
 </body>
 </html>

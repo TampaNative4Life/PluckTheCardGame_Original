@@ -1,5 +1,25 @@
 // =========================================================
 // FILE: docs/js/game.js
+// CHANGE DATE: 2026-12-27 15:24:08 EST (UTC-0500)
+// ACTION: Full file replacement | Task 7A, Practice corrections
+// BASELINE: f1aee4de (Task 7 verified main)
+// ISSUE / ROOT CAUSE:
+// The original dealer draw was rendered only into the DOM and absent
+// from the saved state. Narrow layout buried session controls.
+// FIX:
+// Capture and restore validated original draw metadata; show an honest
+// fallback for older saves and preserve dealer rotation and reset. Move
+// the same session controls between desktop and sticky narrow dock.
+// LINE COUNT:
+// Old: 1320
+// New: 1396
+// Difference: +76 (targeted correction and audit header).
+// UNTOUCHED:
+// Game rules, both game modes, AI, timer/session manager, Arena engine.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/game.js
 // CHANGE DATE: 2026-12-27 15:09:42 EST (UTC-0500)
 // ACTION: Full file replacement | Task 7, Game Management
 // BASELINE: f87f2f30 (Task 6 verified main)
@@ -273,6 +293,7 @@
   function rightOf(i){ return (i+2)%3; }
 
   let dealerIndex = null;
+  let initialPick = null; // Display-only record of the successful original draw.
   let firstHandDone = false;
 
   // phases: PICK_DEALER -> DEAL -> (PLUCK?) -> TRUMP_PICK -> PLAY
@@ -542,6 +563,7 @@
   }
 
   function clearPickUI(){
+    initialPick = null;
     if (pickAI2El) pickAI2El.textContent = "(none)";
     if (pickAI3El) pickAI3El.textContent = "(none)";
     if (pickYOUEl) pickYOUEl.textContent = "(none)";
@@ -553,12 +575,41 @@
     updateDealerLabels();
   }
 
+  // The original dealer draw is presentation metadata, separate from the
+  // current rotating dealer and from the 51 cards in each dealt hand.
+  function renderInitialPick(picks, missing = "(none)") {
+    for (const [slot, key] of [[pickAI2El, "ai2"], [pickAI3El, "ai3"], [pickYOUEl, "you"]]) {
+      if (!slot) continue;
+      slot.textContent = picks ? "" : missing;
+      if (picks) slot.appendChild(makeCardFace(picks[key], true));
+    }
+  }
+
+  function recoverInitialPick(picks) {
+    if (!picks || typeof picks !== "object") return null;
+    const cards = [picks.ai2, picks.ai3, picks.you];
+    const deck = makeDeck51();
+    if (new Set(cards).size !== 3 || !cards.every(c => deck.includes(c) && !isJoker(c))) return null;
+    const values = cards.map(pickRankValue);
+    if (values.filter(v => v === Math.min(...values)).length !== 1) return null;
+    return { ai2: cards[0], ai3: cards[1], you: cards[2] };
+  }
+
+  function renderStartedPick() {
+    renderInitialPick(initialPick, "(unavailable)");
+    if (!initialPick) {
+      setText(pickStatusEl, "Game started. Original pick cards unavailable for this saved game.");
+      return;
+    }
+    const values = [initialPick.ai2, initialPick.ai3, initialPick.you].map(pickRankValue);
+    const originalDealer = values.indexOf(Math.min(...values));
+    setText(pickStatusEl, `Initial dealer: ${players[originalDealer].id}. Game started.`);
+  }
+
   function doPick(){
     const picks = drawDealerCards();
-
-    if (pickAI2El) { pickAI2El.innerHTML = ""; pickAI2El.appendChild(makeCardFace(picks.ai2, true)); }
-    if (pickAI3El) { pickAI3El.innerHTML = ""; pickAI3El.appendChild(makeCardFace(picks.ai3, true)); }
-    if (pickYOUEl) { pickYOUEl.innerHTML = ""; pickYOUEl.appendChild(makeCardFace(picks.you, true)); }
+    initialPick = null;
+    renderInitialPick(picks);
 
     const vals = [
       { pi:0, v: pickRankValue(picks.ai2) },
@@ -579,6 +630,7 @@
     }
 
     dealerIndex = vals[0].pi;
+    initialPick = picks;
     updateDealerLabels();
     setText(pickStatusEl, `Dealer will be ${players[dealerIndex].id}. Click OK.`);
     if (pickOkBtn) pickOkBtn.disabled = false;
@@ -1250,6 +1302,7 @@
       pickOkBtn.disabled = true;
       pickReBtn.disabled = true;
       pickBtn.disabled = true;
+      renderStartedPick();
 
       msg(`Dealer set to ${players[dealerIndex].id}. Starting hand 1 (no pluck).`);
       render();
@@ -1264,6 +1317,7 @@
   function captureSessionState() {
     return {
       handNumber, quotaMode, dealerIndex, phase, firstHandDone, trumpSuit, trumpOpen,
+      initialPick: initialPick ? { ...initialPick } : null,
       trickNumber, turnIndex, leadSuit, trick, players: players.map(p => ({ ...p, hand: p.hand.slice() })),
       pendingPlucks, pluckQueue, activePluck: activePluck !== null,
       usedSuits: Array.from(pluckSuitUsedByPair, ([key, suits]) => [key, [...suits]]),
@@ -1275,6 +1329,9 @@
     handNumber = s.handNumber;
     quotaMode = s.quotaMode;
     dealerIndex = s.dealerIndex;
+    // Older Task 7 saves lack this optional display field. Never invent cards
+    // or invalidate an otherwise recoverable game just for missing metadata.
+    initialPick = recoverInitialPick(s.initialPick);
     firstHandDone = s.firstHandDone;
     trumpSuit = s.trumpSuit;
     trumpOpen = s.trumpOpen;
@@ -1289,6 +1346,7 @@
     pluckSuitUsedByPair = new Map(s.usedSuits.map(([key, suits]) => [key, new Set(suits)]));
     engineBusy = session.has("ai") || session.has("resolve");
     pickBtn.disabled = pickReBtn.disabled = pickOkBtn.disabled = true;
+    renderStartedPick();
     setPhase(s.phase);
     updateDealerLabels();
     msg(s.message);
@@ -1309,7 +1367,25 @@
 
   wireTrumpButtons();
 
+  // Relocate the same controls, not copies, across the existing layout
+  // breakpoint. The sticky header keeps Pause reachable during scrolling.
+  function wirePracticeSessionDock() {
+    const controls = $("practiceSessionControls");
+    const home = $("practiceSessionHome");
+    const dock = $("practiceSessionDock");
+    if (!controls || !home || !dock || !window.matchMedia) return;
+    const narrow = window.matchMedia("(max-width: 980px)");
+    const place = () => {
+      const target = narrow.matches ? dock : home;
+      if (controls.parentElement !== target) target.appendChild(controls);
+      dock.hidden = !narrow.matches;
+    };
+    place();
+    narrow.addEventListener("change", place);
+  }
+
   // ---------- boot ----------
+  wirePracticeSessionDock();
   createQuotaModeControls();
   clearPickUI();
   setPhase("PICK_DEALER");
