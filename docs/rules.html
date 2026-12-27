@@ -1,3 +1,26 @@
+<!--
+=========================================================
+FILE: docs/rules.html
+CHANGE DATE: 2026-12-27 15:33:32 EST (UTC-0500)
+ACTION: Full file replacement | Task 8, Rules and Learning Synchronization
+BASELINE: db4cc7d8 (Task 7A verified main)
+ISSUE / ROOT CAUSE:
+Public instructions predate both modes, corrected pluck priority,
+match tiebreakers and timer/recovery features.
+FIX:
+Synchronize instructional text with verified Arena and Practice
+engines, including the completed-hand dealer priority, legal play,
+cumulative match totals and device-local saved-game behavior.
+LINE COUNT:
+Old: 277
+New: 297
+Difference: +20 (instructional corrections and audit header).
+UNTOUCHED:
+Navigation, logo, styling, card layout, existing links, footer and
+all gameplay, session and other repository files.
+=========================================================
+-->
+
 <!-- =========================================
 FILE: docs/rules.html
 CHANGE DATE: 2026-04-24 10:59:00
@@ -49,15 +72,14 @@ UNTOUCHED:
       <div class="card">
         <h1 class="pageTitle">Pluck Rules</h1>
         <p class="pageText">
-          Pluck is a three-player trick-taking game built on quotas, consequences, and pressure.
-          This version does <strong>not</strong> use a traditional running score.
-          It uses <strong>plucks earned</strong>, <strong>plucks against</strong>, and a match-ending limit.
+          Pluck is a three-player trick-taking game built around seat quotas.
+          Instead of a traditional running score, it tracks <strong>plucks earned</strong> and <strong>plucks against</strong>.
+          In Pluck Arena, those totals determine when a match ends and who wins.
         </p>
         <p class="pageText">
-          <strong>Fast version:</strong>
-          3 players. 17 tricks. Dealer needs 7. Left of dealer needs 6. Right of dealer needs 4.
-          Players pick dealer first. Dealer declares trump. The player holding 2♣ opens the first trick.
-          If you miss your quota, the game remembers.
+          <strong>Fast version:</strong> Three players. Seventeen cards each. Seventeen tricks per hand.
+          Choose Classic (7-6-4) or High Stakes (9-5-3), pick the initial dealer, deal, and have the dealer declare trump.
+          The player holding the 2♣ opens each hand.
         </p>
         <div class="pageButtons">
           <a class="btn" href="learn-pluck.html">Learn Pluck in 60 Seconds</a>
@@ -69,12 +91,11 @@ UNTOUCHED:
       <div class="card">
         <h2 class="pageTitle">What Makes Pluck Different</h2>
         <p class="pageText">
-          Most trick games ask you to collect points.
-          Pluck asks you to survive consequences.
+          If you win more tricks than your quota, you earn the right to pluck a player who missed their quota before the next hand begins.
+          If you miss your quota, you accumulate plucks against in Arena.
         </p>
         <p class="pageText">
-          If you do not win enough tricks for your seat, another player may earn the right to pluck you before the next hand begins.
-          If you keep coming up short, your running total of <strong>plucks against</strong> keeps rising until you hit the match limit and you are out.
+          Pluck Arena is a scored match with a chosen match-ending limit. Practice is open-ended training: it follows the same hand and pluck rules without an Arena match-ending limit.
         </p>
       </div>
     </section>
@@ -89,41 +110,45 @@ UNTOUCHED:
           Add both Jokers, one Big Joker and one Little Joker.
         </p>
         <p class="pageText">
-          That leaves <strong>51 cards</strong>, which creates exactly <strong>17 tricks</strong> for 3 players.
+          That leaves <strong>51 cards</strong>. Each of the three players receives <strong>17 cards</strong>, creating exactly <strong>17 tricks</strong> per hand.
         </p>
       </div>
     </section>
 
     <section class="pageSection">
       <div class="card">
-        <h2 class="pageTitle">2) Pick Dealer</h2>
+        <h2 class="pageTitle">2) Pick the Initial Dealer</h2>
         <p class="pageText">
-          Before the hand begins, players <strong>pick dealer</strong>.
-          Each player draws one card.
-          The <strong>lowest card becomes dealer</strong>.
-          If there is a tie for lowest, players re-pick.
+          Before the first hand, each player draws one card from the same shuffled deck, without replacement and without Jokers.
+          The <strong>lowest rank becomes dealer</strong> (2 low, Ace high). If the lowest rank ties, everyone re-picks.
         </p>
         <p class="pageText">
-          Dealer matters because the dealer seat carries the biggest quota that hand.
-          Good luck with that.
+          After the initial dealer is chosen, the deal rotates left after every completed hand that continues.
+          Do not re-pick the dealer between hands, including an Arena tiebreaker hand.
         </p>
       </div>
     </section>
 
     <section class="pageSection">
       <div class="card">
-        <h2 class="pageTitle">3) Seat Targets</h2>
+        <h2 class="pageTitle">3) Seat Targets and Game Modes</h2>
         <p class="pageText">
-          Every hand has three seat quotas:
+          Choose the mode before starting in either Practice or Arena. The selected mode applies throughout that game.
         </p>
         <p class="pageText">
-          <strong>Dealer:</strong> 7 tricks<br />
-          <strong>Left of dealer:</strong> 6 tricks<br />
-          <strong>Right of dealer:</strong> 4 tricks
+          <strong>Classic Pluck (7-6-4)</strong><br />
+          Dealer: 7 tricks<br />
+          Left of dealer: 6 tricks<br />
+          Right of dealer: 4 tricks
         </p>
         <p class="pageText">
-          The deal rotates left each hand, so the quotas rotate too.
-          Nobody gets to hide in one easy seat forever.
+          <strong>High Stakes Pluck (9-5-3)</strong><br />
+          Dealer: 9 tricks<br />
+          Left of dealer: 5 tricks<br />
+          Right of dealer: 3 tricks
+        </p>
+        <p class="pageText">
+          Both modes total 17 tricks. As the deal rotates left, the corresponding quotas rotate with it.
         </p>
       </div>
     </section>
@@ -132,31 +157,33 @@ UNTOUCHED:
       <div class="card">
         <h2 class="pageTitle">4) Order of the Hand</h2>
         <p class="pageText">
-          On the <strong>first hand</strong>, there are no plucks yet.
-          The flow is:
+          <strong>First hand:</strong> Pick the initial dealer, deal, declare trump, play all 17 tricks and calculate earned and against.
         </p>
         <p class="pageText">
-          <strong>Pick Dealer → Deal → Trump → Play</strong>
-        </p>
-        <p class="pageText">
-          After the first hand, the flow becomes:
-        </p>
-        <p class="pageText">
-          <strong>Pick Dealer → Deal → Pluck → Trump → Play</strong>
+          <strong>Later hands:</strong> Rotate the dealer left, deal, process any plucks from the preceding hand, declare trump, then play all 17 tricks.
+          If no plucks were earned, skip the pluck phase.
         </p>
       </div>
     </section>
 
     <section class="pageSection">
       <div class="card">
-        <h2 class="pageTitle">5) Dealer Declares Trump</h2>
+        <h2 class="pageTitle">5) Trump and Legal Play</h2>
         <p class="pageText">
-          After plucks are finished, the dealer names the trump suit.
-          The player holding <strong>2♣</strong> leads the first trick.
+          After any plucks, the dealer declares trump. The player holding the <strong>2♣</strong> must lead it to open each hand.
         </p>
         <p class="pageText">
-          If clubs are trump, then trump is open immediately.
-          Otherwise, normal trump-opening rules apply during play.
+          Follow the suit led if you can. If you have none of that suit, you may play any card.
+        </p>
+        <p class="pageText">
+          Both Jokers count as cards of the declared trump suit. The Big Joker is highest, then the Little Joker, then the Ace down through the remaining cards of that trump suit.
+        </p>
+        <p class="pageText">
+          If clubs are trump, trump is open immediately. Otherwise, you cannot lead trump until it has been played, unless your hand contains only trump.
+          Once a trump card is legally played, trump is open.
+        </p>
+        <p class="pageText">
+          The highest trump played wins the trick; if no trump is played, the highest card of the suit led wins. The trick winner leads next.
         </p>
       </div>
     </section>
@@ -165,13 +192,18 @@ UNTOUCHED:
       <div class="card">
         <h2 class="pageTitle">6) The Pluck</h2>
         <p class="pageText">
-          A pluck happens before play begins on later hands.
-          The plucker passes one card face down to the pluckee.
-          The pluckee must return their <strong>highest card in that same suit</strong>.
+          Plucks earned in a completed hand are attempted after the next deal, before trump is declared.
         </p>
         <p class="pageText">
-          Jokers cannot be forced out during a pluck.
-          A pluck is suit-for-suit only.
+          The player with the most plucks earned goes first. Target the player with the most plucks against first, completing that player's assigned plucks before moving on.
+          When earned amounts tie, or when against amounts tie, start with the <strong>dealer of the completed hand, then proceed left</strong>.
+        </p>
+        <p class="pageText">
+          Choose a suit from your own hand without seeing the other player's cards. The plucker gives their <strong>lowest non-Joker card</strong> in that suit face down; the pluckee returns their <strong>highest non-Joker card</strong> in the same suit.
+        </p>
+        <p class="pageText">
+          If the pluckee has no card of that suit, the attempt is lost and no cards are exchanged. You may attempt each suit only once against the same pluckee in that pluck phase, even if the attempt fails. A different pluckee has a separate suit history.
+          If no unused suit remains available in your hand for that pluckee, that pluck is lost. Jokers are never exchanged.
         </p>
       </div>
     </section>
@@ -183,49 +215,39 @@ UNTOUCHED:
           Plucks come from the difference between what a player <strong>needed</strong> and what that player <strong>actually won</strong>.
         </p>
         <p class="pageText">
-          <strong>Plucks Earned</strong> means tricks won <strong>above quota</strong>.<br />
-          <strong>Plucks Against</strong> means tricks missed <strong>below quota</strong>.
+          <strong>Plucks earned:</strong> Tricks won above quota.<br />
+          <strong>Plucks against:</strong> Tricks missed below quota.<br />
+          Exactly meeting quota earns no plucks and incurs none.
         </p>
         <p class="pageText">
-          Example:
-          If your quota was 7 and you won 9 tricks, you earned <strong>2 plucks</strong>.
-          If your quota was 7 and you won only 4 tricks, you now have <strong>3 plucks against</strong>.
-        </p>
-      </div>
-    </section>
-
-    <section class="pageSection">
-      <div class="card">
-        <h2 class="pageTitle">8) The New Scoring System</h2>
-        <p class="pageText">
-          This version of Pluck does <strong>not</strong> use a traditional running score.
-          It uses a running total of <strong>plucks against</strong>.
-        </p>
-        <p class="pageText">
-          At the start of the match, players choose a match length:
-          <strong>8</strong>, <strong>10</strong>, or <strong>12 plucks against</strong>.
-        </p>
-        <p class="pageText">
-          That number is the danger line.
-          The first player to reach it is out, and the match ends immediately.
+          Example: If your quota is 7 and you win 9 tricks, you earn 2 plucks. If you win 4 tricks instead, you incur 3 plucks against.
+          The same calculation applies to the quotas in both modes.
         </p>
       </div>
     </section>
 
     <section class="pageSection">
       <div class="card">
-        <h2 class="pageTitle">9) Running Total Means Running Total</h2>
+        <h2 class="pageTitle">8) Arena Match Length</h2>
         <p class="pageText">
-          <strong>Plucks against are cumulative.</strong>
-          They carry from hand to hand.
-          They do not reset just because the cards were shuffled again.
+          Before an Arena match begins, choose Short (8), Standard (10), or Long (12) <strong>plucks against</strong>.
         </p>
         <p class="pageText">
-          Example:
-          If you took 2 plucks against in one hand and 3 more in a later hand, your running total is now <strong>5 plucks against</strong>.
+          The limit is evaluated at the end of a complete 17-trick hand. Once any player reaches or exceeds the limit, the match can end only if one player has the highest differential outright.
+          Practice does not use these match limits.
+        </p>
+      </div>
+    </section>
+
+    <section class="pageSection">
+      <div class="card">
+        <h2 class="pageTitle">9) Cumulative Match Totals</h2>
+        <p class="pageText">
+          <strong>Plucks earned and plucks against are cumulative in Arena.</strong> Both totals carry forward from hand to hand, even during additional tiebreaker hands.
         </p>
         <p class="pageText">
-          The game keeps receipts.
+          Example: Taking 2 plucks against in one hand and 3 in a later hand brings your running total to 5.
+          Failed exchanges do not erase the already-recorded earned or against totals.
         </p>
       </div>
     </section>
@@ -234,38 +256,36 @@ UNTOUCHED:
       <div class="card">
         <h2 class="pageTitle">10) How the Winner Is Decided</h2>
         <p class="pageText">
-          When a player hits the chosen plucks-against limit, the match ends.
-          The winner is the player with the best <strong>differential</strong>.
+          After any player has reached the chosen limit, the winner is the one player with the highest <strong>differential: plucks earned minus plucks against</strong>.
         </p>
         <p class="pageText">
-          Differential means:
-          <strong>plucks earned minus plucks against</strong>.
+          If the highest differential is tied, all three players remain at the table and play another complete 17-trick hand. Rotate the dealer left, carry forward totals and normal plucks, and repeat until there is an outright winner.
+          A tie between lower-ranked players does not extend a match with a sole leader. The dealer priority rule does not break a tie for the match win.
         </p>
         <p class="pageText">
-          Example:
-          If you earned 14 plucks and only had 2 against, your differential is <strong>+12</strong>.
-          If another player earned 2 and had 10 against, that player’s differential is <strong>-8</strong>.
-          One player was driving the table.
-          The other was holding on for dear life.
+          Example: At a limit of 10, Player A has 8 earned and 3 against (+5); B has 7 earned and 2 against (+5); C has 0 earned and 10 against (-10).
+          The top differential is tied, so all three play another full hand.
+        </p>
+        <p class="pageText">
+          Reaching the limit does not automatically disqualify a player from winning. The highest differential determines the sole winner once the limit has been reached.
         </p>
       </div>
     </section>
 
     <section class="pageSection">
       <div class="card">
-        <h2 class="pageTitle">11) Why This Version Works</h2>
+        <h2 class="pageTitle">11) Timer, Pause and Saved Games</h2>
         <p class="pageText">
-          Old-school table games can run forever because nobody has a built-in reason to leave the chair.
-          This version fixes that.
+          In Practice and Arena, the elapsed timer starts when you start the game. It counts active game time, not time spent paused or away.
+          Press <strong>Pause</strong>, or leave the page or lose screen focus to pause automatically. Cards, turns and AI activity stop along with the timer.
         </p>
         <p class="pageText">
-          If you keep missing your quota, the pressure builds.
-          If you keep beating your quota, your edge builds.
-          Every hand matters.
-          Every quota matters.
+          When you return or regain focus, choose <strong>Resume Game</strong> to continue or <strong>Start New Game</strong> to discard the unfinished game after confirmation.
+          In Arena, the final elapsed time is shown when the match ends.
         </p>
         <p class="pageText">
-          In plain English, the game now remembers who is cooking and who keeps getting cooked.
+          An unfinished game is saved automatically in your current browser when local saving is available. Arena and Practice keep separate saves.
+          Use the same browser and device to recover your game; clearing browser storage can remove it. If browser saving is unavailable, the game stays in memory only.
         </p>
       </div>
     </section>
