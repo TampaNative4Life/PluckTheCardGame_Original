@@ -1,5 +1,33 @@
 // =========================================================
 // FILE: docs/js/game.js
+// CHANGE DATE: 2026-12-27 14:50:38 EST (UTC-0500)
+// ACTION: Full file replacement | High Stakes Pluck, Task 6
+// BASELINE: 18fc96d8 (Task 5 verified main)
+// ISSUE / ROOT CAUSE:
+// Quotas were hardcoded to 7-6-4, so the 9-5-3 variant could
+// not be selected or carried through dealer rotations.
+//
+// FIX:
+// Offer Classic (7-6-4) and High Stakes (9-5-3) before play.
+// Classic is the initial default; reset retains the selected mode.
+// Lock the selector once play begins; identify the mode in the HUD.
+// Apply the selected quota set in dealer-left-right order on every
+// hand, including any Arena tiebreaker hands.
+// Guard Practice pick callbacks against stale mid-game clicks.
+//
+// LINE COUNT:
+// Old: 1099
+// New: 1205
+// Difference: +106 (mode controls, quota mapping and audit header).
+//
+// UNTOUCHED:
+// All HTML/CSS, deck, trump, legal card play, trick resolution,
+// pluck rules, AI strategy, dealer rotation, Task 5 tie-breaking,
+// match thresholds, and existing timer behavior. No page redesign.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/game.js
 // CHANGE DATE: 2026-12-26 14:56:52 EST (UTC-0500)
 // ACTION: Full file replacement | Pluck Rules Recovery, Task 5
 // BASELINE: 355e78fc (Task 4 verified main)
@@ -205,6 +233,14 @@
 
   // ---------- game model ----------
   // 0=AI2, 1=AI3, 2=YOU
+  // Quotas are ordered by seat relative to the dealer: dealer, left, right.
+  const QUOTA_MODES = Object.freeze({
+    CLASSIC: Object.freeze({ label: "Classic", quotas: Object.freeze([7, 6, 4]) }),
+    HIGH_STAKES: Object.freeze({ label: "High Stakes", quotas: Object.freeze([9, 5, 3]) })
+  });
+  let quotaMode = "CLASSIC";
+  const quotaModeButtons = [];
+
   const players = [
     { id:"AI2", hand:[], tricks:0, quota:7, plucksEarned:0, plucksSuffered:0 },
     { id:"AI3", hand:[], tricks:0, quota:6, plucksEarned:0, plucksSuffered:0 },
@@ -254,15 +290,82 @@
   }
 
   function updateDealerLabels(){
+    applyQuotasForDealer();
     const txt = (dealerIndex === null) ? "(not set)" : players[dealerIndex].id;
     setText(dealerLabelEl, txt);
     setText(dealerBannerEl, txt);
   }
 
-  function applyQuotasForDealer(){
-    players[dealerIndex].quota = 7;
-    players[leftOf(dealerIndex)].quota = 6;
-    players[rightOf(dealerIndex)].quota = 4;
+  function applyQuotasForDealer() {
+    const [dealerQuota, leftQuota, rightQuota] = QUOTA_MODES[quotaMode].quotas;
+    // Before a dealer is drawn, show the selected quota set provisionally.
+    const dealer = dealerIndex ?? 0;
+    players[dealer].quota = dealerQuota;
+    players[leftOf(dealer)].quota = leftQuota;
+    players[rightOf(dealer)].quota = rightQuota;
+  }
+
+  function quotaModeLabel() {
+    const mode = QUOTA_MODES[quotaMode];
+    return `${mode.label} (${mode.quotas.join("-")})`;
+  }
+
+  function updateQuotaModeUI() {
+    for (const btn of quotaModeButtons) {
+      const selected = btn.dataset.quotaMode === quotaMode;
+      btn.disabled = phase !== "PICK_DEALER";
+      btn.setAttribute("aria-pressed", String(selected));
+      btn.classList.toggle("btn-secondary", !selected);
+      // Match the existing gold selection treatment without changing CSS.
+      btn.style.background = selected ? "linear-gradient(145deg, #d4b254, #b7923b)" : "";
+      btn.style.color = selected ? "#101624" : "";
+    }
+  }
+
+  function setQuotaMode(mode) {
+    if (phase !== "PICK_DEALER" || !Object.hasOwn(QUOTA_MODES, mode)) return;
+    quotaMode = mode;
+    applyQuotasForDealer();
+    render();
+  }
+
+  function createQuotaModeControls() {
+    if (quotaModeButtons.length) return;
+    const pickRow = pickBtn?.parentElement;
+    const host = pickRow?.parentElement || $("pickArea");
+    if (!host) return;
+
+    const wrap = document.createElement("div");
+    wrap.id = "quotaModeWrap";
+    wrap.style.marginTop = "12px";
+    const title = document.createElement("div");
+    title.textContent = "Game Mode";
+    title.style.fontWeight = "700";
+    const row = document.createElement("div");
+    row.style.display = "flex";
+    row.style.flexWrap = "wrap";
+    row.style.gap = "8px";
+    row.style.marginTop = "8px";
+
+    for (const [key, mode] of Object.entries(QUOTA_MODES)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = key === "CLASSIC" ? "quotaClassicBtn" : "quotaHighStakesBtn";
+      btn.className = "btn btn-secondary";
+      btn.dataset.quotaMode = key;
+      btn.textContent = `${mode.label} (${mode.quotas.join("-")})`;
+      btn.addEventListener("click", () => setQuotaMode(key));
+      quotaModeButtons.push(btn);
+      row.appendChild(btn);
+    }
+    wrap.appendChild(title);
+    wrap.appendChild(row);
+    if (pickRow && pickRow.parentElement === host) {
+      pickRow.insertAdjacentElement("beforebegin", wrap);
+    } else {
+      host.appendChild(wrap);
+    }
+    updateQuotaModeUI();
   }
 
   function rotateDealerLeft(){
@@ -340,7 +443,8 @@
       ? (turnIndex === 2 ? "YOUR TURN" : `${players[turnIndex].id} TURN`)
       : "—";
     const leadTxt = leadSuit ? `${leadSuit} (${suitName(leadSuit)})` : "(none)";
-    setText(turnBannerEl, `Phase: ${phase} • ${whoTurn} • Lead suit: ${leadTxt} • Trump: ${trumpSuit || "(none)"} • Dealer: ${dealerIndex===null?"(none)":players[dealerIndex].id}`);
+    setText(turnBannerEl, `Phase: ${phase} • ${whoTurn} • Lead suit: ${leadTxt} • Trump: ${trumpSuit || "(none)"} • Dealer: ${dealerIndex===null?"(none)":players[dealerIndex].id} • ${quotaModeLabel()}`);
+    updateQuotaModeUI();
 
     // YOUR HAND
     handEl.innerHTML = "";
@@ -1064,11 +1168,12 @@
 
   on(pluckNextBtn, "click", () => runOnePluck());
 
-  if (pickBtn) pickBtn.onclick = () => { setPhase("PICK_DEALER"); doPick(); render(); };
-  if (pickReBtn) pickReBtn.onclick = () => { doPick(); render(); };
+  if (pickBtn) pickBtn.onclick = () => { if (phase !== "PICK_DEALER") return; doPick(); render(); };
+  if (pickReBtn) pickReBtn.onclick = () => { if (phase !== "PICK_DEALER") return; doPick(); render(); };
 
   if (pickOkBtn) {
     pickOkBtn.onclick = () => {
+      if (phase !== "PICK_DEALER") return;
       if (dealerIndex === null){
         setText(pickStatusEl, "No dealer set. Pick again.");
         return;
@@ -1091,6 +1196,7 @@
   wireTrumpButtons();
 
   // ---------- boot ----------
+  createQuotaModeControls();
   clearPickUI();
   setPhase("PICK_DEALER");
   msg("Pick dealer to begin.");
