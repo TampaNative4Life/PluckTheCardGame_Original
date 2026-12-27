@@ -1,6 +1,26 @@
 /*
 =========================================================
 FILE: docs/css/style.css
+CHANGE DATE: 2026-12-27 15:59:18 EST (UTC-0500)
+ACTION: Full file replacement | Task 10, Arena scoring display
+BASELINE: 9f285430 (Task 9 verified main)
+ISSUE / ROOT CAUSE:
+No styles existed for an Arena cumulative score panel.
+FIX:
+Append only body.demo2-scoped compact table, status and leader styles.
+Use a responsive four-column table without changing felt/table geometry.
+LINE COUNT:
+Old: 1685
+New: 1771
+Difference: +86 (scoreboard feature and audit header).
+UNTOUCHED:
+All previous selectors, card positioning, side rails and Practice styling.
+=========================================================
+*/
+
+/*
+=========================================================
+FILE: docs/css/style.css
 CHANGE DATE: 2026-12-27 15:24:08 EST (UTC-0500)
 ACTION: Full file replacement | Task 7A, Practice corrections
 BASELINE: f1aee4de (Task 7 verified main)
@@ -1682,4 +1702,70 @@ body.demo2 .sessionControls {
   .practiceNav .practiceSessionDock .sessionControls {
     justify-content: center;
   }
+}
+
+/* Task 10: Arena-only cumulative scoreboard, entirely outside the felt table. */
+body.demo2 .matchScoreboard {
+  width: min(1100px, 100%);
+  margin: 8px auto 12px;
+  padding: 10px 14px;
+  border: 1px solid rgba(212,178,84,.28);
+  border-radius: 12px;
+  background: rgba(10,20,38,.88);
+  color: #f3f6fb;
+}
+body.demo2 .matchScoreHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+}
+body.demo2 .matchScoreHeader h2 {
+  margin: 0;
+  font-size: 1.02rem;
+  color: #e8d49a;
+}
+body.demo2 .matchScoreThreshold {
+  color: #c6d1e3;
+  font-size: .9rem;
+}
+body.demo2 .matchScoreTable {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: .94rem;
+  font-variant-numeric: tabular-nums;
+}
+body.demo2 .matchScorePlayerCol { width: 40%; }
+body.demo2 .matchScoreTable th,
+body.demo2 .matchScoreTable td {
+  padding: 4px 6px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+body.demo2 .matchScoreTable th:first-child { text-align: left; }
+body.demo2 .matchScoreTable thead th {
+  color: #c6d1e3;
+  font-size: .86rem;
+  font-weight: 700;
+}
+body.demo2 .matchScoreTable tbody tr { border-top: 1px solid rgba(255,255,255,.09); }
+body.demo2 .matchScoreTable tbody tr.matchScoreLeader { background: rgba(212,178,84,.09); }
+body.demo2 .matchScoreTable .matchNet { font-weight: 800; }
+body.demo2 .matchScoreTable .matchNetPositive { color: #9ee5b4; }
+body.demo2 .matchScoreTable .matchNetNegative { color: #ffb0b0; }
+body.demo2 .matchScoreStatus {
+  margin: 5px 0 0;
+  color: #e8d49a;
+  font-size: .9rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  body.demo2 .matchScoreboard { padding: 8px; }
+  body.demo2 .matchScoreTable { font-size: .88rem; }
+  body.demo2 .matchScoreTable th,
+  body.demo2 .matchScoreTable td { padding: 3px 4px; }
 }

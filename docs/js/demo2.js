@@ -1,5 +1,23 @@
 // =========================================================
 // FILE: docs/js/demo2.js
+// CHANGE DATE: 2026-12-27 15:59:18 EST (UTC-0500)
+// ACTION: Full file replacement | Task 10, Arena scoring display
+// BASELINE: 9f285430 (Task 9 verified main)
+// ISSUE / ROOT CAUSE:
+// Cumulative gameTotals were only visible in the game-over modal.
+// FIX:
+// Render fixed seat rows from the canonical cumulative scores; distinguish
+// lead, tie, threshold extension and winner. Use the same net format in the modal.
+// LINE COUNT:
+// Old: 2884
+// New: 2955
+// Difference: +71 (scoreboard feature and audit header).
+// UNTOUCHED:
+// All scoring calculations, hand completion, pluck priority, rules, AI, session persistence and statistics.
+// =========================================================
+
+// =========================================================
+// FILE: docs/js/demo2.js
 // CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
 // ACTION: Full file replacement | Task 9, Player statistics and game history
 // BASELINE: 0cd7318c (Task 8 verified main)
@@ -205,6 +223,15 @@ document.addEventListener("DOMContentLoaded", () => {
   const gameLen10Btn        = $("gameLen10");
   const gameLen12Btn        = $("gameLen12");
   const gameLengthHintEl    = $("gameLengthHint");
+
+  const matchScoreThresholdEl = $("matchScoreThreshold");
+  const matchScoreStatusEl = $("matchScoreStatus");
+  const matchScoreCells = ["AI2", "AI3", "YOU"].map(id => ({
+    row: $("matchScoreRow" + id),
+    earned: $("matchScoreEarned" + id),
+    against: $("matchScoreAgainst" + id),
+    net: $("matchScoreNet" + id)
+  }));
 
   const gameOverModalEl     = $("gameOverModal");
   const gameOverThresholdEl = $("gameOverThreshold");
@@ -553,8 +580,51 @@ document.addEventListener("DOMContentLoaded", () => {
     return gameTotals[pi].earned - gameTotals[pi].against;
   }
 
+  // Display only: the existing gameTotals and playerDiff are authoritative.
+  function matchPlayerName(pi) {
+    return players[pi].id === "YOU" ? "Romando Sr" : players[pi].id;
+  }
+
+  function formatMatchNet(pi) {
+    const net = playerDiff(pi);
+    return net > 0 ? `+${net}` : String(net);
+  }
+
+  function renderMatchScoreboard() {
+    const scored = firstHandDone || gameOverTriggered;
+    const best = Math.max(...gameTotals.map((_, i) => playerDiff(i)));
+    const leaders = [2, 0, 1].filter(i => playerDiff(i) === best);
+    const thresholdReached = gameTotals.some(p => p.against >= GAME_THRESHOLD);
+    const tied = leaders.length > 1;
+
+    // The rows are fixed by seat; never mutate the engine or persisted totals.
+    matchScoreCells.forEach((cell, i) => {
+      const net = playerDiff(i);
+      setText(cell.earned, String(gameTotals[i].earned));
+      setText(cell.against, String(gameTotals[i].against));
+      setText(cell.net, formatMatchNet(i));
+      if (cell.net) {
+        cell.net.classList.toggle("matchNetPositive", net > 0);
+        cell.net.classList.toggle("matchNetNegative", net < 0);
+      }
+      if (cell.row) cell.row.classList.toggle("matchScoreLeader", scored && leaders.length < 3 && leaders.includes(i));
+    });
+
+    let status = "No completed hands yet.";
+    if (scored) {
+      const names = leaders.map(matchPlayerName).join(", ");
+      if (gameOverTriggered) status = `Winner: ${names}.`;
+      else if (tied && thresholdReached) status = `Tied for lead: ${names}. Threshold reached. Another full hand required.`;
+      else if (tied) status = `Tied for lead: ${leaders.length === 3 ? "all three players" : names}.`;
+      else status = `Leader: ${names}.`;
+    }
+    // The status is announced only when its actual text changes.
+    if (matchScoreStatusEl && matchScoreStatusEl.textContent !== status) setText(matchScoreStatusEl, status);
+  }
+
   function setGameThreshold(threshold) {
     GAME_THRESHOLD = threshold;
+    setText(matchScoreThresholdEl, `Threshold: ${GAME_THRESHOLD} against`);
 
     const btns = [gameLen8Btn, gameLen10Btn, gameLen12Btn].filter(Boolean);
     for (const btn of btns) {
@@ -588,12 +658,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const historySaved = session.finish({ winner: winnerIndex, thresholdPlayers, totals: gameTotals });
     const historyNotice = historySaved ? "" : " Game history could not be saved. Check browser storage.";
 
-    const thresholdNames = thresholdPlayers.map(i => players[i].id).join(", ");
+    const thresholdNames = thresholdPlayers.map(matchPlayerName).join(", ");
 
     if (!gameOverModalEl || !gameOverBodyEl || !gameOverFooterEl || !gameOverThresholdEl) {
       msg(
         `Game Over. Threshold reached by: ${thresholdNames}. ` +
-        `Winner: ${players[winnerIndex].id}.${historyNotice}`
+        `Winner: ${matchPlayerName(winnerIndex)}.${historyNotice}`
       );
       return;
     }
@@ -603,22 +673,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const winnerLine = document.createElement("div");
     winnerLine.className = "winnerLine";
-    winnerLine.textContent = `WINNER: ${players[winnerIndex].id}`;
+    winnerLine.textContent = `WINNER: ${matchPlayerName(winnerIndex)}`;
     gameOverBodyEl.appendChild(winnerLine);
 
-    for (let i = 0; i < 3; i++) {
+    for (const i of [2, 0, 1]) {
       const out = i !== winnerIndex && thresholdPlayers.includes(i);
       const row = document.createElement("div");
       row.className = "playerRow" + (out ? " loser" : "");
 
       const name = document.createElement("div");
       name.className = "playerName";
-      name.textContent = players[i].id + (out ? " OUT" : "");
+      name.textContent = matchPlayerName(i) + (out ? " OUT" : "");
 
       const stats = document.createElement("div");
       stats.className = "playerStats";
       stats.textContent =
-        `Earned: ${gameTotals[i].earned} • Against: ${gameTotals[i].against} • Diff: ${playerDiff(i)}`;
+        `Earned: ${gameTotals[i].earned} • Against: ${gameTotals[i].against} • Net: ${formatMatchNet(i)}`;
 
       row.appendChild(name);
       row.appendChild(stats);
@@ -626,7 +696,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     gameOverFooterEl.textContent =
-      `Threshold reached: ${thresholdNames}. Winner: ${players[winnerIndex].id}.${historyNotice}`;
+      `Threshold reached: ${thresholdNames}. Winner: ${matchPlayerName(winnerIndex)}.${historyNotice}`;
 
     gameOverModalEl.style.display = "flex";
   }
@@ -1046,6 +1116,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderHUD() {
+    renderMatchScoreboard();
     setText(trumpLabelEl, trumpSuit ? `${trumpSuit} (${suitName(trumpSuit)})` : "(not set)");
     setText(booksSummaryEl, `YOU ${players[2].tricks} • AI2 ${players[0].tricks} • AI3 ${players[1].tricks}`);
     setText(phaseValEl, phaseDisplay(phase));

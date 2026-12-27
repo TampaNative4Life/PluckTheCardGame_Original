@@ -1,6 +1,26 @@
 <!--
 =========================================================
 FILE: docs/demo2.html
+CHANGE DATE: 2026-12-27 15:59:18 EST (UTC-0500)
+ACTION: Full file replacement | Task 10, Arena scoring display
+BASELINE: 9f285430 (Task 9 verified main)
+ISSUE / ROOT CAUSE:
+Players could see books and quotas, but not cumulative match scores.
+FIX:
+Add the approved compact scoreboard between session controls and the table.
+Show earned, against, net, threshold and match status in separate fields.
+LINE COUNT:
+Old: 740
+New: 788
+Difference: +48 (scoreboard feature and audit header).
+UNTOUCHED:
+Table and seat markup, game controls, Practice, session and statistics module references.
+=========================================================
+-->
+
+<!--
+=========================================================
+FILE: docs/demo2.html
 CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
 ACTION: Full file replacement | Task 9, Player statistics and game history
 BASELINE: 0cd7318c (Task 8 verified main)
@@ -77,7 +97,7 @@ UNTOUCHED:
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Pluck Arena</title>
-  <link rel="stylesheet" href="css/style.css?v=task7" />
+  <link rel="stylesheet" href="css/style.css?v=task10" />
 
   <style>
 .cardBack{
@@ -530,6 +550,34 @@ gap:8px;
       <span id="sessionSaveStatus" class="sessionSaveStatus" role="status"></span>
     </div>
 
+    <section class="matchScoreboard" aria-labelledby="matchScoreTitle">
+      <div class="matchScoreHeader">
+        <h2 id="matchScoreTitle">Match Scoreboard</h2>
+        <span id="matchScoreThreshold" class="matchScoreThreshold">Threshold: 10 against</span>
+      </div>
+      <table class="matchScoreTable" aria-label="Cumulative plucks from completed hands">
+        <colgroup><col class="matchScorePlayerCol"><col><col><col></colgroup>
+        <thead>
+          <tr><th scope="col">Player</th><th scope="col">Earned</th><th scope="col">Against</th><th scope="col">Net</th></tr>
+        </thead>
+        <tbody>
+          <tr id="matchScoreRowYOU">
+            <th scope="row">Romando Sr</th>
+            <td id="matchScoreEarnedYOU">0</td><td id="matchScoreAgainstYOU">0</td><td id="matchScoreNetYOU" class="matchNet">0</td>
+          </tr>
+          <tr id="matchScoreRowAI2">
+            <th scope="row">AI2</th>
+            <td id="matchScoreEarnedAI2">0</td><td id="matchScoreAgainstAI2">0</td><td id="matchScoreNetAI2" class="matchNet">0</td>
+          </tr>
+          <tr id="matchScoreRowAI3">
+            <th scope="row">AI3</th>
+            <td id="matchScoreEarnedAI3">0</td><td id="matchScoreAgainstAI3">0</td><td id="matchScoreNetAI3" class="matchNet">0</td>
+          </tr>
+        </tbody>
+      </table>
+      <p class="matchScoreStatus" id="matchScoreStatus" role="status" aria-live="polite" aria-atomic="true">No completed hands yet.</p>
+    </section>
+
     <section class="tableStage" aria-label="Game Table">
       <div class="tableTopBar">
         <button class="btn btn-secondary" id="resetBtn" type="button">Start New Game</button>
@@ -735,6 +783,6 @@ gap:8px;
 
   <script src="js/game-stats.js?v=task9"></script>
   <script src="js/game-session.js?v=task9"></script>
-  <script src="js/demo2.js?v=task9"></script>
+  <script src="js/demo2.js?v=task10"></script>
 </body>
 </html>
