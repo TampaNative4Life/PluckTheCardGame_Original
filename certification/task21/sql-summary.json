@@ -1,0 +1,403 @@
+{
+  "pass": true,
+  "sample_size": 34,
+  "source_journals": 2000,
+  "fixtures": [
+    {
+      "n": 1,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 9,
+      "tricks": 153,
+      "plays": 459,
+      "rows_checked": 1622
+    },
+    {
+      "n": 2,
+      "mode": "CLASSIC",
+      "threshold": 12,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 548
+    },
+    {
+      "n": 3,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 5,
+      "tricks": 85,
+      "plays": 255,
+      "rows_checked": 901
+    },
+    {
+      "n": 4,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 4,
+      "tricks": 68,
+      "plays": 204,
+      "rows_checked": 724
+    },
+    {
+      "n": 5,
+      "mode": "CLASSIC",
+      "threshold": 12,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 4,
+      "tricks": 68,
+      "plays": 204,
+      "rows_checked": 728
+    },
+    {
+      "n": 6,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1082
+    },
+    {
+      "n": 7,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 8,
+      "tricks": 136,
+      "plays": 408,
+      "rows_checked": 1442
+    },
+    {
+      "n": 8,
+      "mode": "CLASSIC",
+      "threshold": 12,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1083
+    },
+    {
+      "n": 9,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1083
+    },
+    {
+      "n": 10,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "HARD",
+      "ties": 1,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1088
+    },
+    {
+      "n": 11,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 7,
+      "tricks": 119,
+      "plays": 357,
+      "rows_checked": 1265
+    },
+    {
+      "n": 12,
+      "mode": "CLASSIC",
+      "threshold": 12,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 5,
+      "tricks": 85,
+      "plays": 255,
+      "rows_checked": 909
+    },
+    {
+      "n": 13,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "HARD",
+      "ties": 1,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 549
+    },
+    {
+      "n": 14,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "NORMAL",
+      "ties": 1,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1083
+    },
+    {
+      "n": 15,
+      "mode": "CLASSIC",
+      "threshold": 8,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1083
+    },
+    {
+      "n": 16,
+      "mode": "CLASSIC",
+      "threshold": 10,
+      "difficulty": "NORMAL",
+      "ties": 1,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 551
+    },
+    {
+      "n": 17,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 5,
+      "tricks": 85,
+      "plays": 255,
+      "rows_checked": 912
+    },
+    {
+      "n": 18,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 547
+    },
+    {
+      "n": 19,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 4,
+      "tricks": 68,
+      "plays": 204,
+      "rows_checked": 733
+    },
+    {
+      "n": 20,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "NORMAL",
+      "ties": 0,
+      "hands": 7,
+      "tricks": 119,
+      "plays": 357,
+      "rows_checked": 1268
+    },
+    {
+      "n": 21,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 4,
+      "tricks": 68,
+      "plays": 204,
+      "rows_checked": 729
+    },
+    {
+      "n": 22,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "HARD",
+      "ties": 1,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 551
+    },
+    {
+      "n": 23,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1090
+    },
+    {
+      "n": 24,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 553
+    },
+    {
+      "n": 25,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "EASY",
+      "ties": 0,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 553
+    },
+    {
+      "n": 26,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "HARD",
+      "ties": 0,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1090
+    },
+    {
+      "n": 27,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "NORMAL",
+      "ties": 1,
+      "hands": 11,
+      "tricks": 187,
+      "plays": 561,
+      "rows_checked": 1979
+    },
+    {
+      "n": 28,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "NORMAL",
+      "ties": 1,
+      "hands": 5,
+      "tricks": 85,
+      "plays": 255,
+      "rows_checked": 912
+    },
+    {
+      "n": 29,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "HARD",
+      "ties": 1,
+      "hands": 13,
+      "tricks": 221,
+      "plays": 663,
+      "rows_checked": 2340
+    },
+    {
+      "n": 30,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "HARD",
+      "ties": 1,
+      "hands": 5,
+      "tricks": 85,
+      "plays": 255,
+      "rows_checked": 903
+    },
+    {
+      "n": 31,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "NORMAL",
+      "ties": 1,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1088
+    },
+    {
+      "n": 32,
+      "mode": "HIGH_STAKES",
+      "threshold": 10,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 6,
+      "tricks": 102,
+      "plays": 306,
+      "rows_checked": 1088
+    },
+    {
+      "n": 33,
+      "mode": "HIGH_STAKES",
+      "threshold": 12,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 10,
+      "tricks": 170,
+      "plays": 510,
+      "rows_checked": 1807
+    },
+    {
+      "n": 34,
+      "mode": "HIGH_STAKES",
+      "threshold": 8,
+      "difficulty": "EASY",
+      "ties": 1,
+      "hands": 3,
+      "tricks": 51,
+      "plays": 153,
+      "rows_checked": 549
+    }
+  ],
+  "totals": {
+    "hands": 190,
+    "tricks": 3230,
+    "card_plays": 9690,
+    "normalized_rows_and_view_rows": 34433
+  },
+  "checks": [
+    "preview",
+    "import",
+    "field-for-field table/view comparison",
+    "exact duplicate retry",
+    "second comparison",
+    "rollback",
+    "account identity and session revocation"
+  ],
+  "authenticated_sync_modes": [
+    "CLASSIC",
+    "HIGH_STAKES"
+  ],
+  "source_unchanged": true,
+  "temporary_database_removed": true,
+  "execution_note": "The 600-second connector timeout occurred after sample 28 passed; samples 29-34 and both authenticated sync checks passed after resuming in the same isolated database. A copy-only backup was retained."
+}
