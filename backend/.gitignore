@@ -1,0 +1,10 @@
+bin/
+obj/
+publish/
+appsettings.Local.json
+*.key
+*.user
+*.log
+.env
+.env.*
+TestResults/

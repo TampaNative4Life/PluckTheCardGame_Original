@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pluck API | Local connection test</title>
+<link rel="stylesheet" href="api-test.css">
+<script src="api-test.js" defer></script>
+</head>
+<body>
+<main>
+  <header><span class="suit">♠</span><div><h1>Pluck API</h1><p>Local connection test</p></div></header>
+  <section>
+    <h2>Database connection</h2>
+    <button type="button" id="health">Check connection</button>
+    <output id="health-result" aria-live="polite">Not checked</output>
+  </section>
+  <section>
+    <h2>Game journal</h2>
+    <label for="key">Local operator key</label>
+    <input type="password" id="key" autocomplete="off" spellcheck="false" maxlength="64">
+    <label for="file">Choose a journal JSON file</label>
+    <input id="file" type="file" accept=".json,application/json">
+    <label for="journal">Or paste the complete journal JSON</label>
+    <textarea id="journal" rows="9" spellcheck="false"></textarea>
+    <div class="actions">
+      <button type="button" id="preview">Validate only</button>
+      <button type="button" id="import">Import validated journal</button>
+    </div>
+    <p>Import writes an immutable snapshot. Validation alone writes no game rows.</p>
+    <output id="result" aria-live="polite">Waiting for a journal</output>
+  </section>
+</main>
+</body>
+</html>
