@@ -1,0 +1,338 @@
+/*
+=========================================================
+FILE: docs/css/arena.css
+CHANGE DATE: 2026-12-28 19:49:00 EST (-0500)
+ACTION: New, isolated Arena-only presentation stylesheet
+BASELINE: Task 4 approved felt/seat geometry; Task 10 scoring
+FIX: Keep original green felt and mirrored AI rails. Fit setup,
+      score, table and readable cards into the playing viewport.
+UNTOUCHED: Shared style.css, Practice, all game and database rules.
+=========================================================
+*/
+body.demo2 .arenaMain {
+  max-width: 1132px;
+  padding: 8px 12px 10px;
+}
+body.demo2 .arenaMain > * { min-width: 0; }
+body.demo2 .arenaOverview {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(250px,360px);
+  align-items: stretch;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+body.demo2 .arenaLiveStatus {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 4px;
+}
+body.demo2 .arenaLiveStatus .statusBar {
+  gap: 6px 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: .92rem;
+}
+body.demo2 .arenaLiveStatus .statusItem { gap: 4px; }
+body.demo2 .arenaLiveStatus .statusLabel { font-size: .71rem; }
+body.demo2 .arenaLiveStatus .statusDivider { height: 14px; }
+body.demo2 .arenaLiveStatus .turnStrip {
+  margin: 0;
+  padding: 6px 10px;
+  line-height: 1.3;
+}
+body.demo2 .arenaLiveStatus .sessionControls {
+  justify-content: space-between;
+  margin: 0;
+  padding: 0 4px;
+}
+body.demo2 .arenaLiveStatus #sessionPauseBtn {
+  min-height: 36px;
+  padding: 5px 14px;
+}
+body.demo2 .sessionSaveStatus:empty { display: none; }
+body.demo2 .arenaOverview .matchScoreboard {
+  width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+body.demo2 .arenaOverview .matchScoreHeader { gap: 4px; }
+body.demo2 .arenaOverview .matchScoreHeader h2 { font-size: .95rem; }
+body.demo2 .arenaOverview .matchScoreThreshold { font-size: .76rem; }
+body.demo2 .arenaOverview .matchScoreTable { font-size: .83rem; }
+body.demo2 .arenaOverview .matchScoreTable th,
+body.demo2 .arenaOverview .matchScoreTable td { padding: 2px 4px; }
+body.demo2 .arenaOverview .matchScoreStatus { margin: 3px 0 0; font-size: .8rem; }
+body.demo2 .arenaMessage { margin: 0 0 5px; }
+body.demo2 .arenaMessage .overlayCard {
+  padding: 5px 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  min-height: 28px;
+}
+body.demo2 .arenaMessage #msg { font-size: .95rem; line-height: 1.3; }
+
+/* Original green playing surface: one integrated board, not stacked dashboard cards. */
+body.demo2 .tableStage {
+  width: 100%;
+  min-height: 0;
+  margin: 0 auto;
+  border: 1px solid #49774c;
+  border-radius: 22px;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 28%, #246c42, #0e492b 70%, #0a3523);
+  box-shadow: 0 12px 32px #0007, inset 0 0 0 3px #d4b25417;
+}
+body.demo2 .tableStage .feltTable {
+  width: 100%;
+  min-height: 0;
+  height: clamp(265px, 42dvh, 400px);
+  border-radius: 20px 20px 0 0;
+  background: none;
+  box-shadow: none;
+  --arena-stack-height: 182px;
+  --arena-back-width: 29px;
+  --arena-back-height: 40px;
+  --arena-card-overlap: -32px;
+}
+body.demo2 .tableStage .feltInset {
+  inset: 9px 9px 0;
+  border-radius: 15px 15px 0 0;
+  border-bottom: 0;
+}
+body.demo2 .feltTable .trickCenter { top: 44%; min-height: 0; }
+body.demo2 .feltTable .seat-left,
+body.demo2 .feltTable .seat-right { top: 44%; }
+body.demo2 .feltTable .trickInner {
+  min-height: 142px;
+  padding: 10px;
+  border: 1px dashed #c8e6cb5c;
+  background: #052e1a50;
+  gap: 6px;
+}
+body.demo2 .feltTable .trickSlots { min-height: 92px; gap: 8px; }
+body.demo2 .feltTable .seat-bottom { bottom: 5px; width: min(560px,90%); }
+body.demo2 .feltTable .seat-bottom .avatarWrap {
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 10px;
+}
+body.demo2 .feltTable .seat-bottom .seatName { font-size: 1rem; }
+body.demo2 .tableStage .arenaHandDock {
+  margin: 0;
+  width: 100%;
+  padding: 3px 10px 9px;
+}
+body.demo2 .arenaHandDock .overlayCard {
+  padding: 4px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.demo2 .arenaHandDock .yourHandRow {
+  margin: 0 auto;
+  width: 100%;
+  padding: 6px 2px;
+  gap: 5px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow: visible;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  background: #042a1940;
+}
+
+/* Cards retain their text value and handlers; generated corners and pips
+   make the card rank/suit visible without adding any gameplay data. */
+body.demo2 .cardFaceMini[data-card-rank],
+body.demo2 .trickMini[data-card-rank] {
+  position: relative;
+  font-size: 0;
+  background: linear-gradient(145deg,#fff 30%,#f1f1e9);
+  border: 1px solid #b4b9af;
+  border-radius: 7px;
+  color: #111827;
+  padding: 0;
+  box-shadow: 0 3px 6px #0006;
+  font-family: Georgia, "Times New Roman", serif;
+}
+body.demo2 .cardFaceMini[data-card-rank].red,
+body.demo2 .trickMini[data-card-rank].red { color: #a8142b; }
+body.demo2 .cardFaceMini[data-card-rank]::before,
+body.demo2 .trickMini[data-card-rank]::before {
+  content: attr(data-card-rank) "\A" attr(data-card-suit);
+  white-space: pre;
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  line-height: .85;
+  font-size: .82rem;
+  font-weight: 800;
+  text-align: center;
+}
+body.demo2 .cardFaceMini[data-card-rank]::after,
+body.demo2 .trickMini[data-card-rank]::after {
+  content: attr(data-card-suit);
+  font-size: 1.6rem;
+  line-height: 1;
+}
+body.demo2 .arenaHandDock .yourHandRow .cardFaceMini {
+  width: clamp(43px,4.55vw,56px);
+  height: clamp(62px,6.15vw,80px);
+}
+body.demo2 .feltTable .trickMini {
+  width: min(64px,100%);
+  height: 86px;
+  border-radius: 7px;
+}
+body.demo2 .cardFaceMini.arenaJoker::before,
+body.demo2 .trickMini.arenaJoker::before { content: attr(data-card-rank); }
+body.demo2 .cardFaceMini.arenaJoker::after,
+body.demo2 .trickMini.arenaJoker::after { content: "JOKER"; font-size: .58rem; letter-spacing: -.02em; }
+body.demo2 .cardFaceMini.bigJoker,
+body.demo2 .trickMini.bigJoker { color: #8b350a; }
+body.demo2 .cardFaceMini.littleJoker,
+body.demo2 .trickMini.littleJoker { color: #19365b; }
+body.demo2 .arenaHandDock .cardFaceMini:disabled { cursor: default; }
+body.demo2 .arenaHandDock .cardFaceMini.disabled { opacity: .42; filter: grayscale(.35); }
+body.demo2 .arenaHandDock .cardFaceMini:not(:disabled) { cursor: pointer; border-color: #d4b254; }
+body.demo2 .arenaHandDock .cardFaceMini:not(:disabled):hover,
+body.demo2 .arenaHandDock .cardFaceMini:not(:disabled):focus-visible {
+  outline: 2px solid #f2d178;
+  outline-offset: 1px;
+  transform: translateY(-3px);
+}
+body.demo2 .arenaControls { margin: 5px auto 0; }
+body.demo2 .arenaControls .overlayCard { padding: 4px; border: 0; background: none; box-shadow: none; }
+body.demo2 .arenaControls .overlayButtons { gap: 6px; }
+body.demo2 .arenaControls .btn { min-height: 37px; padding: 6px 14px; border-radius: 10px; }
+body.demo2 .arenaMain .footer { padding-top: 5px; font-size: .8rem; }
+
+/* Make interactive phases visible before the table, without changing their handlers. */
+body.demo2 #trumpPanel,
+body.demo2 #pluckPanel,
+body.demo2 #pluckEventPanel { margin: 4px 0 6px; }
+body.demo2 #trumpPanel .overlayCard,
+body.demo2 #pluckPanel .overlayCard,
+body.demo2 #pluckEventPanel .overlayCard { padding: 7px 10px; border-radius: 10px; box-shadow: none; }
+body.demo2 #trumpPanel .overlaySub,
+body.demo2 #pluckPanel .overlaySub,
+body.demo2 #pluckEventPanel .overlaySub { margin: 3px 0 5px; line-height: 1.2; }
+body.demo2 #trumpPanel .btn,
+body.demo2 #pluckPanel .btn { min-height: 39px; padding: 6px 12px; }
+body.demo2 #pluckChoices { margin: 4px 0; padding: 4px; min-height: 0; }
+
+/* Setup remains a full dealer draw, with all options above the fold where possible. */
+body.demo2[data-arena-phase="PICK_DEALER"] .arenaOverview,
+body.demo2[data-arena-phase="PICK_DEALER"] .tableStage,
+body.demo2[data-arena-phase="PICK_DEALER"] .arenaMessage,
+body.demo2[data-arena-phase="PICK_DEALER"] .arenaControls { display: none; }
+body.demo2 #pickPanel {
+  max-width: 780px;
+  margin: 10px auto 0;
+  padding: 8px;
+  border: 1px solid #49774c;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 50% 15%,#246c42,#0e492b 72%);
+}
+body.demo2 #pickPanel .overlayCard { padding: 14px; background: #101827f2; border-radius: 14px; }
+body.demo2 #pickPanel .overlayTitle { font-size: 1.35rem; color: #e9d49a; text-align: center; }
+body.demo2 #pickPanel .overlaySub { text-align: center; margin-bottom: 6px; }
+body.demo2 #pickPanel .gameLengthBtn { min-width: 0; }
+body.demo2 #pickPanel .btn { min-height: 42px; padding: 6px 12px; flex: 1 1 0; }
+body.demo2 #aiDifficultyWrap > div:nth-child(2),
+body.demo2 #quotaModeWrap > div:nth-child(2) { display: flex !important; gap: 6px !important; flex-wrap: wrap; }
+body.demo2 #pickPanel .overlayButtons { gap: 6px; }
+body.demo2 #pickPanel .pickLowerGrid { grid-template-columns: minmax(0,1fr) minmax(0,2fr); margin-top: 8px; gap: 6px; }
+body.demo2 #pickPanel .pickStatusBox,
+body.demo2 #pickPanel .pickCardsBox { min-height: 0; padding: 6px; border-radius: 10px; }
+body.demo2 #pickPanel .pickInfoBody { min-height: 48px; }
+body.demo2 #pickPanel .pickInfoTitle { margin-bottom: 2px; color: #e9d49a; }
+body.demo2 #pickPanel .pickRow { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; margin-top: 4px; }
+body.demo2 #pickPanel .pickSlot { text-align: center; padding: 4px; border-radius: 8px; }
+body.demo2 #pickPanel .pickName { margin-bottom: 4px; }
+body.demo2 #pickPanel .cardFaceMini.disabled { opacity: 1; filter: none; pointer-events: none; }
+
+/* Narrow screens keep the original left/right rails and central trick.
+   Wrap the hand, never conceal cards in a horizontal scrolling strip. */
+@media (max-width: 900px) {
+  body.demo2 .tableStage .feltTable {
+    --arena-stack-height: 172px;
+    --arena-back-width: 24px;
+    --arena-back-height: 34px;
+    --arena-card-overlap: -26px;
+  }
+}
+@media (max-width: 620px) {
+  body.demo2 .nav { padding: 5px 9px; gap: 5px; }
+  body.demo2 .nav .brand img { height: 29px; }
+  body.demo2 .navlinks { gap: 4px 10px; }
+  body.demo2 .navlinks a { font-size: .82rem; }
+  body.demo2 .arenaMain { padding: 5px 6px 8px; }
+  body.demo2 .arenaOverview { grid-template-columns: 1fr; gap: 4px; margin-bottom: 4px; }
+  body.demo2 .arenaLiveStatus { gap: 3px; }
+  body.demo2 .arenaLiveStatus .statusBar { gap: 4px 8px; padding: 4px 7px; font-size: .8rem; }
+  body.demo2 .arenaLiveStatus .statusDivider { display: none; }
+  body.demo2 .arenaLiveStatus .statusLabel { font-size: .66rem; }
+  body.demo2 .arenaLiveStatus .turnStrip { font-size: .8rem; padding: 4px 7px; }
+  body.demo2 .arenaLiveStatus .sessionControls { font-size: .84rem; }
+  body.demo2 .arenaOverview .matchScoreboard { padding: 4px 6px; }
+  body.demo2 .arenaOverview .matchScoreTable th,
+  body.demo2 .arenaOverview .matchScoreTable td { padding: 1px 4px; }
+  body.demo2 .arenaOverview .matchScoreStatus { font-size: .76rem; }
+  body.demo2 .arenaMessage .overlayCard { min-height: 0; padding: 4px 7px; }
+  body.demo2 .arenaMessage #msg { font-size: .84rem; }
+  body.demo2 .tableStage .feltTable {
+    height: 232px;
+    --arena-stack-height: 142px;
+    --arena-back-width: 20px;
+    --arena-back-height: 30px;
+    --arena-card-overlap: -23px;
+  }
+  body.demo2 .feltTable .trickCenter,
+  body.demo2 .feltTable .seat-left,
+  body.demo2 .feltTable .seat-right { top: 43%; }
+  body.demo2 .feltTable .trickInner { min-height: 120px; padding: 5px; gap: 4px; }
+  body.demo2 .feltTable .trickTitle { font-size: .85rem; }
+  body.demo2 .feltTable .trickSlots { min-height: 75px; gap: 3px; }
+  body.demo2 .feltTable .trickMini { height: 62px; }
+  body.demo2 .feltTable .trickSlotLabel { font-size: .75rem; }
+  body.demo2 .feltTable .seat-bottom .seatName { font-size: .86rem; }
+  body.demo2 .tableStage .arenaHandDock { padding: 2px 3px 5px; }
+  body.demo2 .arenaHandDock .yourHandRow { gap: 3px; padding: 4px 0; }
+  body.demo2 .arenaHandDock .yourHandRow .cardFaceMini { width: max(35px,calc((100% - 24px)/9)); height: 59px; }
+  body.demo2 .cardFaceMini[data-card-rank]::before,
+  body.demo2 .trickMini[data-card-rank]::before { font-size: .72rem; top: 3px; left: 3px; }
+  body.demo2 .cardFaceMini[data-card-rank]::after,
+  body.demo2 .trickMini[data-card-rank]::after { font-size: 1.25rem; }
+  body.demo2 .cardFaceMini.arenaJoker::after,
+  body.demo2 .trickMini.arenaJoker::after { font-size: .48rem; }
+  body.demo2 .arenaControls .btn { min-height: 40px; padding: 6px 9px; font-size: .83rem; }
+  body.demo2 #pickPanel { margin-top: 4px; padding: 4px; }
+  body.demo2 #pickPanel .overlayCard { padding: 10px; }
+  body.demo2 #pickPanel .overlayTitle { font-size: 1.16rem; }
+  body.demo2 #pickPanel .overlaySub { font-size: .9rem; }
+  body.demo2 #pickPanel .pickLowerGrid { grid-template-columns: 1fr; }
+  body.demo2 #pickPanel .pickInfoBody { min-height: 0; }
+  body.demo2 #pickPanel .btn { font-size: .86rem; padding: 5px 7px; }
+}
+@media (max-width: 360px) {
+  body.demo2 .tableStage .feltTable {
+    --arena-side-space: 62px;
+    --arena-rail-width: 54px;
+    --arena-cards-width: 23px;
+    --arena-label-width: 12px;
+    --arena-rail-gap: 2px;
+    --arena-name-size: .68rem;
+    --arena-stats-size: .61rem;
+  }
+  body.demo2 .feltTable .trickMini { height: 55px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  body.demo2 .tableStage .feltTable { height: 230px; }
+}

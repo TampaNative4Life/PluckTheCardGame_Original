@@ -1,3 +1,14 @@
+/*
+=========================================================
+FILE: docs/js/demo2.js
+CHANGE DATE: 2026-12-28 19:50:01 EST (-0500)
+ACTION: Arena recovery | full file replacement
+BASELINE: 26d4353b (Task 14; Arena unchanged since Task 10)
+FIX: Add display-only rank/suit metadata and setup-phase CSS hook for readable card faces.
+UNTOUCHED: Every game rule, deck, AI decision, score, threshold, journal, timer, save, resume, Back and click handler.
+LINE COUNT: Old: 2955 | New: 2978 | Difference: +23
+=========================================================
+*/
 // =========================================================
 // FILE: docs/js/demo2.js
 // CHANGE DATE: 2026-12-27 15:59:18 EST (UTC-0500)
@@ -1050,11 +1061,20 @@ document.addEventListener("DOMContentLoaded", () => {
     return `${pluckerId} plucked ${pluckeeId}.`;
   }
 
+  // Card presentation metadata only; card identifiers and play logic are unchanged.
+  function decorateArenaCard(el, cardStr) {
+    const joker = isJoker(cardStr);
+    el.dataset.cardRank = joker ? cardStr : cardStr.slice(0, -1);
+    el.dataset.cardSuit = joker ? "JOKER" : suitSymbol(cardStr.slice(-1));
+    if (joker) el.classList.add("arenaJoker", cardStr === CARD_BIG_JOKER ? "bigJoker" : "littleJoker");
+  }
+
   // ---------- rendering helpers ----------
   function makeMiniCard(cardStr, disabled = false) {
     const el = document.createElement("button");
     el.type = "button";
     el.className = "cardFaceMini" + (disabled ? " disabled" : "");
+    decorateArenaCard(el, cardStr);
 
     if (cardStr === CARD_BIG_JOKER || cardStr === CARD_LITTLE_JOKER) {
       el.textContent = cardStr;
@@ -1116,6 +1136,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function renderHUD() {
+    // Only controls which existing sections are visible before the first deal.
+    document.body.dataset.arenaPhase = phase;
     renderMatchScoreboard();
     setText(trumpLabelEl, trumpSuit ? `${trumpSuit} (${suitName(trumpSuit)})` : "(not set)");
     setText(booksSummaryEl, `YOU ${players[2].tricks} • AI2 ${players[0].tricks} • AI3 ${players[1].tricks}`);
@@ -1184,6 +1206,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (found) {
         const mini = document.createElement("div");
         mini.className = "trickMini";
+        decorateArenaCard(mini, found.cardStr);
         if (!isJoker(found.cardStr)) {
           const s = found.cardStr.slice(-1);
           mini.classList.add(isRedSuit(s) ? "red" : "black");
