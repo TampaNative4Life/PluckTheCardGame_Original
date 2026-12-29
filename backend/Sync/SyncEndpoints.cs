@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 49 -> 53. Gameplay engines and CSS unchanged.
 // Task 16 | 2026-12-29 EST | Same-origin, authenticated sync only.
 // Existing operator endpoints and loopback restriction remain unchanged.
 using System.Text.Json;
@@ -9,7 +10,7 @@ namespace Pluck.Api.Sync;
 internal static class SyncEndpoints
 {
     private static IResult Error(int status,string code) => Results.Json(new{error=code},statusCode:status);
-    public static void Map(WebApplication app,AuthRepository auth)
+    public static void Map(WebApplication app,AuthRepository auth,PlayAccess playAccess)
     {
         var limiter=new ConcurrencyLimiter(new ConcurrencyLimiterOptions{PermitLimit=2,QueueLimit=0});
         app.Lifetime.ApplicationStopped.Register(limiter.Dispose);
@@ -33,6 +34,9 @@ internal static class SyncEndpoints
                    !journal.TryGetProperty("SchemaVersion",out var version)||version.ValueKind!=JsonValueKind.Number||!version.TryGetInt32(out int schema)||schema!=2||
                    !journal.TryGetProperty("GameID",out var id)||id.ValueKind!=JsonValueKind.String||id.GetString() is not {Length:>0 and <=200} gameId)
                     return Error(400,"invalid_envelope");
+                var identity=await auth.GetSessionAsync(token,ct);
+                if(identity is null||identity.PlayerId!=player)return Error(401,"not_authenticated");
+                if(!journal.TryGetProperty("GameType",out var kind)||kind.ValueKind!=JsonValueKind.String||!playAccess.Valid(kind.GetString(),player,gameId))return Error(403,"admission_required");
                 var result=await auth.SyncAsync(token,player,revision,journal.GetRawText(),ct);
                 return Results.Json(new{status=result.Status,revision,gameId,matchId=result.MatchID?.ToString(System.Globalization.CultureInfo.InvariantCulture)});
             }

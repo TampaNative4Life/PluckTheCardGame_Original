@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 164 -> 218. Gameplay engines and CSS unchanged.
 // Old lines: 0; new lines: 164 (new module).
 // Task 16 | 2026-12-29 EST | New automatic, authenticated local synchronization.
 // Only the loopback-hosted prototype opts in; GitHub Pages remains standalone.
@@ -7,17 +8,66 @@
   "use strict";
   if (!["127.0.0.1","localhost"].includes(location.hostname) ||
       !["5178","5179"].includes(location.port) ||
-      !location.pathname.startsWith("/play/")) return;
-  const PREFIX = "pluck.sync16.owner.";
+      !["/real/demo2.html","/real/game.html"].includes(location.pathname)) return;
+  const principal=Number(document.querySelector('meta[name="pluck-player-id"]')?.content);
+  if(!Number.isSafeInteger(principal)||principal<=0) return;
+  const kind=location.pathname.endsWith("demo2.html")?"arena":"practice";
+  const signed=id=>typeof id==="string"&&/^a16a-[a-f0-9]{32}-[a-f0-9]{64}$/.test(id);
+  const PREFIX = "pluck.sync16a.owner.";
+  let lastVerified=Date.now(),revoked=false,admission=null,preparing=null,checking=null;
+  const accessValid=()=>!revoked && Date.now()-lastVerified<6000;
+  function publishAccess(){window.dispatchEvent(new Event("pluck-sync-status"));}
+  function revoke(){revoked=true;lastVerified=0;publishAccess();location.replace("/account.html");}
+  async function check(){
+    if(revoked)return false;
+    if(checking)return checking;
+    checking=(async()=>{
+      try{
+        const r=await fetch("/api/v1/auth/me",{cache:"no-store",credentials:"same-origin",signal:AbortSignal.timeout(4000)});
+        if(r.status===401){revoke();return false;}
+        if(!r.ok){lastVerified=0;return false;}
+        const result=await r.json();
+        if(result.playerId!==principal){revoke();return false;}
+        lastVerified=Date.now();return true;
+      }catch(_){lastVerified=0;return false;}
+      finally{checking=null;publishAccess();}
+    })();
+    return checking;
+  }
+  async function admissionRequest(action,gameId){
+    if(revoked)return null;
+    try{
+      const r=await fetch("/api/v1/play/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({gameType:kind,...(gameId?{gameId}:{})}),cache:"no-store",signal:AbortSignal.timeout(4000)});
+      if(r.status===401){revoke();return null;}
+      if(!r.ok){lastVerified=0;return null;}
+      const data=await r.json();
+      if(data.playerId!==principal){revoke();return null;}
+      lastVerified=Date.now();return data;
+    }catch(_){lastVerified=0;return null;}
+    finally{publishAccess();}
+  }
+  function prepare(){
+    if(admission||revoked)return Promise.resolve(!!admission);
+    if(preparing)return preparing;
+    preparing=(async()=>{try{
+      const data=await admissionRequest("admit");
+      if(data&&signed(data.gameId))admission=data.gameId;
+      return !!admission;
+    }finally{preparing=null;publishAccess();}})();
+    return preparing;
+  }
+  async function authorize(mode,id){
+    return mode===kind&&owns(mode,id)&&!!await admissionRequest("check",id);
+  }
   const STATS = "pluck.stats.v1.";
   const DB = "pluck.sync16";
   const MAX = 9_500_000;
   const idKey = (kind,id) => kind + "." + id;
-  let identity = null, running = false, again = false, fault = "", dbPromise, nextAttempt = 0, delay = 2000;
+  let identity = principal, running = false, again = false, fault = "", dbPromise, nextAttempt = 0, delay = 2000;
   const states = new Map();
   function owner(key) {
     try { const value = Number(localStorage.getItem(PREFIX+key));
-      return Number.isSafeInteger(value) && value > 0 ? value : null; }
+      return value===principal && signed(key.slice(key.indexOf(".")+1)) ? value : null; }
     catch (_) { fault = "Sync storage unavailable."; return null; }
   }
   function database() {
@@ -85,7 +135,7 @@
     const found=[];
     for(let i=0;i<localStorage.length;i++){
       const k=localStorage.key(i);
-      if(k?.startsWith(PREFIX)) found.push(k.slice(PREFIX.length));
+      if(k?.startsWith(PREFIX)&&owner(k.slice(PREFIX.length))===principal) found.push(k.slice(PREFIX.length));
     }
     return found;
   }
@@ -103,10 +153,11 @@
       for(const key of keys()) await stage(key);
       if(Date.now()<nextAttempt || navigator.onLine===false) return;
       const auth=await request("/api/v1/auth/me");
-      if(auth.status===401){identity=null;backoff();return;}
+      if(auth.status===401){revoke();backoff();return;}
       if(!auth.ok){identity=null;backoff();return;}
       const player=await auth.json();
-      identity=Number.isSafeInteger(player.playerId)&&player.playerId>0?player.playerId:null;
+      if(player.playerId!==principal){revoke();return;}
+      identity=principal;lastVerified=Date.now();
       if(!identity){backoff();return;}
       for(const item of await entries()){
         states.set(item.key,item.state);
@@ -115,7 +166,8 @@
         // The server independently derives PlayerID from the authenticated cookie.
         const body='{"revision":'+item.revision+',"expectedPlayerId":'+item.owner+',"journal":'+item.body+'}';
         const response=await request("/api/v1/sync/matches",{method:"POST",headers:{"Content-Type":"application/json"},body});
-        if(response.status===401 || response.status===403){identity=null;backoff();return;}
+        if(response.status===401){await check();backoff();return;}
+        if(response.status===403){await setState(item,"blocked");continue;}
         if(response.status===409 || response.status===422 || response.status===413 || response.status===400){
           await setState(item,"blocked");continue;
         }
@@ -130,19 +182,19 @@
     finally {running=false;window.dispatchEvent(new Event("pluck-sync-status"));if(again){again=false;setTimeout(drain,0);}}
   }
   function kick(){if(running)again=true;else setTimeout(drain,0);}
-  function bind(kind,id) {
-    const key=idKey(kind,id);
-    // Guest or older saved games are never silently claimed by another account.
-    if(!identity)return false;
-    try {
-      const existing=owner(key);
-      if(existing && existing!==identity)return false;
-      localStorage.setItem(PREFIX+key,String(identity));states.set(key,"pending");return true;
-    } catch (_) {fault="Sync storage unavailable.";return false;}
+  function takeAdmission(mode){
+    if(mode!==kind||!accessValid()||!admission){void prepare();return null;}
+    const id=admission,key=idKey(mode,id);
+    try{
+      localStorage.setItem(PREFIX+key,String(principal));
+      if(owner(key)!==principal)return null;
+      admission=null;states.set(key,"pending");return id;
+    }catch(_){fault="Sync storage unavailable.";return null;}
   }
   function owns(kind,id){return !!id&&!!owner(idKey(kind,id));}
   function status(kind,id) {
-    if(!id)return identity?"Signed in for local synchronization.":"Local game; sign in through the account page before starting.";
+    if(!accessValid())return "Account access unavailable. Game paused."
+    if(!id){return admission?"Signed in for local synchronization.":"Preparing verified game access.";}
     const key=idKey(kind,id),bound=owner(key);
     if(!bound)return "Guest game: history stays in this browser.";
     if(fault)return fault;
@@ -154,11 +206,13 @@
     if(owns(kind,id))states.set(idKey(kind,id),"pending");
     kick();
   }
-  window.PluckGameSync=Object.freeze({bind,owns,notify,status});
-  window.addEventListener("online",()=>{nextAttempt=0;kick();});
-  window.addEventListener("focus",()=>{nextAttempt=0;kick();});
-  window.addEventListener("storage",e=>{if(e.key?.startsWith(STATS)||e.key?.startsWith(PREFIX))kick();});
+  window.PluckGameSync=Object.freeze({takeAdmission,owns,notify,status,accessValid,authorize,playerId:principal,ready:()=>!!admission&&accessValid()});
+  window.addEventListener("online",()=>{nextAttempt=0;void check();void prepare();kick();});
+  window.addEventListener("focus",()=>{nextAttempt=0;void check();void prepare();kick();});
+  window.addEventListener("storage",e=>{if(e.key==="pluck.auth.changed")void check();if(e.key?.startsWith(STATS)||e.key?.startsWith(PREFIX))kick();});
   window.addEventListener("pageshow",kick);
   setInterval(kick,5000);
+  setInterval(()=>{void check();if(!admission&&!revoked)void prepare();},2500);
+  void check();void prepare();
   kick();
 })();

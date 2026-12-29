@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 646 -> 664. Gameplay engines and CSS unchanged.
 // TASK 16 | 2026-12-29 EST | Durable local synchronization hooks only.
 // Original gameplay, timing, session storage keys and public layout unchanged.
 // Old lines: 635; new lines: 646; diff: +11.
@@ -160,7 +161,10 @@
   }
 
   function create(adapter) {
-    const key = "pluck.session.v1." + adapter.kind;
+    const realPage=location.pathname.startsWith("/real/");
+    const syncAPI=window.PluckGameSync;
+    const key = "pluck.session.v1." + (realPage?"real."+(syncAPI?.playerId||"unavailable")+".":"") + adapter.kind;
+    const accessAllowed=()=>!realPage||!!syncAPI?.accessValid();
     const el = id => document.getElementById(id);
     const clock = el("sessionClock");
     const pauseBtn = el("sessionPauseBtn");
@@ -180,7 +184,6 @@
     let confirmingDiscard = false, discardRaw = null, reason = "", warning = "";
     const jobs = new Map();
     const statsAPI = window.PluckGameStats;
-    const syncAPI = window.PluckGameSync;
     const syncBound = () => syncAPI?.owns(adapter.kind, sessionId);
     let stats = null, statsWarning = "", archiveWarning = "", practiceArchiveDirty = false;
     const pendingHistory = new Map();
@@ -256,7 +259,7 @@
       const finalClock = el("sessionFinalClock");
       if (finalClock) finalClock.textContent = value;
       pauseBtn.disabled = !active || paused || finished;
-      status.textContent = [warning, statsWarning, archiveWarning, syncAPI?.status(adapter.kind, sessionId)].filter(Boolean).join(" ");
+      status.textContent = [warning, statsWarning, archiveWarning, (syncAPI?.status(adapter.kind, sessionId) || (realPage?"Account access unavailable.":"Test play only. No account statistics."))].filter(Boolean).join(" ");
     }
 
     function storageFailed() {
@@ -285,6 +288,7 @@
       lastCheckpoint = now();
       pulse = setInterval(() => {
         if (active && !paused && !finished) {
+          if (!accessAllowed()) { pause("Account verification required."); return; }
           if (!foreground()) { pause("The screen lost focus."); return; }
           updateClock();
           if (now() - lastCheckpoint >= CHECKPOINT_MS) checkpoint();
@@ -354,7 +358,7 @@
       const summary = active && !invalid ? adapter.summary() : "";
       detail.textContent = confirmingDiscard
         ? "Starting a new game permanently discards the unfinished game on this device."
-        : [reason, summary, warning, statsWarning, archiveWarning, syncAPI?.status(adapter.kind, sessionId)].filter(Boolean).join(" ");
+        : [reason, summary, warning, statsWarning, archiveWarning, (syncAPI?.status(adapter.kind, sessionId) || (realPage?"Account access unavailable.":"Test play only. No account statistics."))].filter(Boolean).join(" ");
       resumeBtn.textContent = conflict ? "Resume Latest Saved Game" : "Resume Game";
       resumeBtn.disabled = invalid || (!active && !conflict) || confirmingDiscard;
       newBtn.textContent = confirmingDiscard ? "Discard and Start New Game" : "Start New Game";
@@ -427,6 +431,7 @@
     }
 
     function canAct() {
+      if (!accessAllowed()) { if(active&&!paused)pause("Account verification required."); return false; }
       if (paused || finished) return false;
       if (active && !foreground()) {
         pause("The screen lost focus.");
@@ -446,6 +451,7 @@
         const record = JSON.parse(raw);
         if (!record || record.schema !== SCHEMA || record.kind !== adapter.kind ||
             typeof record.sessionId !== "string" || !record.sessionId ||
+            (realPage ? !syncAPI?.owns(adapter.kind,record.sessionId) : record.sessionId.startsWith("a16a-")) ||
             !Number.isSafeInteger(record.revision) || record.revision < 1 ||
             !Number.isFinite(record.elapsedMs) || record.elapsedMs < 0 ||
             !Array.isArray(record.jobs) || record.jobs.length > 1 ||
@@ -520,28 +526,38 @@
     }
 
     function start(meta) {
-      if (active || paused || !foreground() || !currentSaveMatches()) return false;
+      if (active || paused || !foreground() || !currentSaveMatches() || !accessAllowed()) return false;
+      const admitted=realPage?syncAPI?.takeAdmission(adapter.kind):null;
+      if(realPage&&!admitted){updateClock();return false;}
       active = true;
       finished = false;
       elapsed = 0;
       revision = 0;
-      sessionId = writer + ":" + Date.now();
+      sessionId = admitted || (writer + ":" + Date.now());
       retryHistory();
       stats = statsAPI.start(adapter.kind, sessionId, meta);
-      syncAPI?.bind(adapter.kind, sessionId);
       statsWarning = "";
       practiceArchiveDirty = false;
       startClock();
       return true;
     }
 
-    function resume() {
-      if (!paused || confirmingDiscard || invalid || !foreground()) return;
+    let resuming=false;
+    async function resume() {
+      if (!paused || confirmingDiscard || invalid || !foreground() || resuming) return;
       if (conflict || !currentSaveMatches()) {
         const raw = read();
         if (!restoreRecord(raw, "The latest saved game was loaded.")) return;
       }
       if (!active) return;
+      if(realPage){
+        if(!syncAPI)return;
+        const id=sessionId,raw=expectedRaw;
+        resuming=true;
+        let allowed=false;
+        try{allowed=await syncAPI.authorize(adapter.kind,id);}finally{resuming=false;}
+        if(!allowed||!paused||sessionId!==id||expectedRaw!==raw||!currentSaveMatches()||!foreground())return;
+      }
       paused = false;
       closeDialog();
       record("resume");
@@ -577,6 +593,7 @@
     }
 
     function requestNew() {
+      if(!accessAllowed())return;
       if (!active && !paused) {
         if (currentSaveMatches()) discard();
         return;
@@ -617,6 +634,7 @@
     }
 
     if (syncAPI) window.addEventListener("pluck-sync-status", () => {
+      if (!accessAllowed() && active && !paused) pause("Account verification required.");
       if (paused && dialog.open) showDialog(); else updateClock();
     });
     pauseBtn.addEventListener("click", () => pause());

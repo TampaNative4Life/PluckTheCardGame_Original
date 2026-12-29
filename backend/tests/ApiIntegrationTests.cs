@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 223 -> 225. Gameplay engines and CSS unchanged.
 // Task 16 | Run authenticated local Arena synchronization in existing isolated Chromium profile.
 // Task 14 | Add real-browser account tests after existing Task 13 checks.
 // Existing integration assertions are unchanged.
@@ -8,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pluck.Api.Data;
+using Pluck.Api.Auth;
 
 namespace Pluck.Api.Tests;
 
@@ -19,7 +21,7 @@ internal static class ApiIntegrationTests
         Console.WriteLine("PASS " + test);
     }
 
-    public static async Task RunAsync(PluckRepository repo, string instance, string login, int port, string key)
+    public static async Task RunAsync(PluckRepository repo, string instance, string login, int port, string key,RecoveryMail mail)
     {
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(8));
         var ct = limit.Token;
@@ -90,17 +92,17 @@ internal static class ApiIntegrationTests
             throw new InvalidOperationException("Unexpected connection to nonexistent SQL instance.");
         }
         catch (Microsoft.Data.SqlClient.SqlException) { Assert(true, "database connection failure safely caught"); }
-        await BrowserAsync(url, key, practice, ct);
+        await BrowserAsync(url, key, practice, ct,mail);
         Console.WriteLine("TASK13_TESTS_PASSED");
     }
 
-    internal static async Task RunSyncBrowserAsync(int port)
+    internal static async Task RunSyncBrowserAsync(int port,RecoveryMail mail)
     {
         using var limit=new CancellationTokenSource(TimeSpan.FromMinutes(4));
-        await BrowserAsync($"http://127.0.0.1:{port}", "", "", limit.Token, true);
+        await BrowserAsync($"http://127.0.0.1:{port}", "", "", limit.Token,mail,true);
     }
 
-    private static async Task BrowserAsync(string url, string key, string journal, CancellationToken ct,bool syncOnly=false)
+    private static async Task BrowserAsync(string url, string key, string journal, CancellationToken ct,RecoveryMail mail,bool syncOnly=false)
     {
         // Real Chromium browser, isolated profile, loopback-only DevTools.
         var chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -204,7 +206,7 @@ internal static class ApiIntegrationTests
                     Console.WriteLine("BROWSER_WAIT_TIMEOUT: "+(await Eval("JSON.stringify({path:location.pathname,title:document.title,ready:document.readyState,focus:document.hasFocus(),status:document.getElementById('sessionSaveStatus')?.textContent||null,dialog:document.getElementById('sessionDialog')?.open||false})"))?.GetValue<string>());
                 return false;
             }
-            if(syncOnly){await SyncIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url);return;}
+            if(syncOnly){await SyncIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url,mail);return;}
             Assert(await WaitFor("document.readyState==='complete' && !!document.getElementById('health')"), "browser page loaded");
             await Eval("document.getElementById('health').click(); true");
             Assert(await WaitFor("document.getElementById('health-result').textContent.includes('HTTP 200: ready')"), "browser health request");
@@ -212,7 +214,7 @@ internal static class ApiIntegrationTests
                 ";document.getElementById('journal').value=" + JsonSerializer.Serialize(journal) +
                 ";document.getElementById('preview').click();true");
             Assert(await WaitFor("document.getElementById('result').textContent.includes('HTTP 200: PREVIEW_OK')"), "browser journal preview through SQL Server");
-            await AuthIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url);
+            await AuthIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url,mail);
         }
         finally
         {

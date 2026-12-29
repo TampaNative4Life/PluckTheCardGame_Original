@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 187 -> 240. Gameplay engines and CSS unchanged.
 // Task 16 | Add authenticated journal synchronization with existing rollback test gate.
 // Task 14 | 2026-12-28 | Parameterized account/session operations.
 // Uses the Task 13 restricted SQL connection. Test requests share one rollback transaction.
@@ -61,6 +62,16 @@ internal sealed class AuthRepository(PluckRepository repository, bool testRollba
                AND HAS_PERMS_BY_NAME('dbo.usp_AuthGetSession','OBJECT','EXECUTE')=1
                AND HAS_PERMS_BY_NAME('dbo.usp_AuthRevokeSession','OBJECT','EXECUTE')=1
                AND HAS_PERMS_BY_NAME('dbo.usp_AuthChangePassword','OBJECT','EXECUTE')=1
+               AND HAS_PERMS_BY_NAME('dbo.usp_AuthAttempt16A','OBJECT','EXECUTE')=1
+               AND HAS_PERMS_BY_NAME('dbo.usp_RecoveryIssue16A','OBJECT','EXECUTE')=1
+               AND HAS_PERMS_BY_NAME('dbo.usp_RecoveryRedeem16A','OBJECT','EXECUTE')=1
+               AND HAS_PERMS_BY_NAME('dbo.usp_RegistrationRequest16A','OBJECT','EXECUTE')=1
+               AND HAS_PERMS_BY_NAME('dbo.usp_RegistrationConfirm16A','OBJECT','EXECUTE')=1
+               AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckPendingRegistration','OBJECT','SELECT'),0)=0
+               AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckLoginGuard','OBJECT','SELECT'),0)=0
+               AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckRecoveryTokens','OBJECT','SELECT'),0)=0
+               AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckEmailProof','OBJECT','UPDATE'),0)=0
+               AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSecurityHistory','OBJECT','INSERT'),0)=0
                AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckAuthSessions','OBJECT','SELECT'),0)=0
                AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckAuthSessions','OBJECT','INSERT'),0)=0
                AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckAuthSessions','OBJECT','UPDATE'),0)=0
@@ -96,6 +107,48 @@ internal sealed class AuthRepository(PluckRepository repository, bool testRollba
             await using var c=Command(db,tx,"dbo.usp_AuthLookup");Text(c,"@Username",40,user);
             await using var r=await c.ExecuteReaderAsync(ct);
             return await r.ReadAsync(ct)?new Credential(r.GetInt32(0),r.GetString(1),r.GetString(2),r.GetBoolean(3)):null;
+        },ct);
+
+    public Task<string?> RequestRegistrationAsync(Registration item,byte[] token,CancellationToken ct)=>
+        Run(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_RegistrationRequest16A");
+            Text(c,"@Username",40,item.Username);Text(c,"@Email",120,item.Email);Text(c,"@FirstName",50,item.FirstName);
+            Text(c,"@LastName",50,item.LastName);Text(c,"@ZipCode",10,item.ZipCode);
+            c.Parameters.Add("@BirthDate",SqlDbType.Date).Value=item.BirthDate;Token(c,token);
+            return await c.ExecuteScalarAsync(ct) as string;
+        },ct);
+    public Task<PlayerIdentity?> ConfirmRegistrationAsync(byte[] token,string password,CancellationToken ct)=>
+        Run<PlayerIdentity?>(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_RegistrationConfirm16A");Token(c,token);Text(c,"@PasswordHash",255,password);
+            await using var r=await c.ExecuteReaderAsync(ct);
+            return await r.ReadAsync(ct)?new PlayerIdentity(r.GetInt32(0),r.GetString(1)):null;
+        },ct);
+    public Task<int> AttemptAsync(Credential item,bool verified,byte[] tokenHash,string? replacement,CancellationToken ct) =>
+        Run(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_AuthAttempt16A");
+            c.Parameters.Add("@PlayerID",SqlDbType.Int).Value=item.PlayerId;
+            Text(c,"@PasswordHash",255,item.PasswordHash);
+            c.Parameters.Add("@Verified",SqlDbType.Bit).Value=verified;
+            Token(c,tokenHash);
+            c.Parameters.Add("@NewPasswordHash",SqlDbType.VarChar,255).Value=(object?)replacement??DBNull.Value;
+            return (int)(await c.ExecuteScalarAsync(ct)??0);
+        },ct);
+
+    public Task<string?> IssueRecoveryAsync(int? player,string? username,string purpose,byte[] token,CancellationToken ct) =>
+        Run(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_RecoveryIssue16A");
+            c.Parameters.Add("@PlayerID",SqlDbType.Int).Value=(object?)player??DBNull.Value;
+            c.Parameters.Add("@Username",SqlDbType.VarChar,40).Value=(object?)username??DBNull.Value;
+            Text(c,"@Purpose",8,purpose);Token(c,token);
+            return await c.ExecuteScalarAsync(ct) as string;
+        },ct);
+
+    public Task<bool> RedeemRecoveryAsync(string purpose,byte[] token,string? password,CancellationToken ct) =>
+        Run(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_RecoveryRedeem16A");
+            Text(c,"@Purpose",8,purpose);Token(c,token);
+            c.Parameters.Add("@NewPasswordHash",SqlDbType.VarChar,255).Value=(object?)password??DBNull.Value;
+            return await c.ExecuteScalarAsync(ct) is true;
         },ct);
 
     public Task<bool> CreateSessionAsync(Credential user,byte[] tokenHash,CancellationToken ct) =>

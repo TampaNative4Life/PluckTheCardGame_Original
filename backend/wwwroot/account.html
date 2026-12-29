@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 60 -> 76. Gameplay engines and CSS unchanged. -->
 <!-- Task 14 | Local authentication screen. Existing Arena and Practice are untouched. -->
 <html lang="en">
 <head>
@@ -12,12 +13,14 @@
 <header><a href="/api-test.html">PLUCK</a><span>Local account</span></header>
 <main>
 <h1>Your Pluck account</h1>
+<p><a href="/play/demo2.html">Test Arena</a> · <a href="/play/game.html">Guest Practice</a></p>
 <p id="notice" role="status" aria-live="polite"></p>
 <section id="signed-in" hidden>
 <h2>Signed in</h2>
 <p id="player"></p>
-<p><a href="/play/demo2.html">Play Arena</a> · <a href="/play/game.html">Practice Pluck</a></p>
-<p>New games started while signed in synchronize automatically. Guest games remain on this browser.</p>
+<button id="verify-email" type="button">Verify account email</button>
+<p><a href="/real/demo2.html">Real Players Arena</a> · <a href="/real/game.html">Account Practice</a></p>
+<p>Account games synchronize automatically. Guest test games remain on this browser. No ranked multiplayer yet.</p>
 <button id="logout" type="button">Sign out</button>
 </section>
 <section id="sign-in">
@@ -26,6 +29,7 @@
 <label>Username<input name="username" id="login-user" autocomplete="username" required maxlength="40"></label>
 <label>Password<input name="password" id="login-password" type="password" autocomplete="current-password" required maxlength="128"></label>
 <button type="submit" id="login">Sign in</button>
+<p>Five failed attempts lock new sign-ins for five minutes.</p>
 </form>
 </section>
 <details id="register-section">
@@ -41,8 +45,8 @@
 <label>Birth date<input name="birthDate" type="date" autocomplete="bday" required></label>
 <label>Postal code<input name="zipCode" autocomplete="postal-code" maxlength="10" required></label>
 </div>
-<label>Password (12 to 128 characters)<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-<button type="submit" id="register">Create account</button>
+<p>Verify your email before choosing a password and creating your account.</p>
+<button type="submit" id="register">Send verification link</button>
 </form>
 </details>
 <details id="change-section">
@@ -54,6 +58,18 @@
 <button type="submit">Change password</button>
 </form>
 </details>
+<details id="forgot-section">
+<summary>Forgot password</summary>
+<form id="forgot-form"><label>Username<input name="username" autocomplete="username" required maxlength="40"></label><button type="submit">Send reset link</button></form>
+</details>
+<section id="email-action" hidden>
+<h2 id="email-action-title">Confirm your email</h2>
+<form id="email-action-form">
+<label id="email-action-password">Choose your password (12 to 128 characters)<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label>
+<button type="submit" id="email-action-submit">Confirm</button>
+</form>
+</section>
+<p id="email-status" role="status"></p>
 <p class="foot">Local development only. Do not use a password from another service.</p>
 </main>
 </body>

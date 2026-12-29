@@ -1,3 +1,4 @@
+// Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 177 -> 186. Gameplay engines and CSS unchanged.
 // Task 16 | Authenticated local sync and same-origin game assets, no public listener.
 // Task 15 | 2026-12-29 EST | Add timing-journal regression suite; unchanged local API permissions.
 // Task 14 | 2026-12-28 | Add isolated player authentication routes and tests.
@@ -51,6 +52,7 @@ builder.WebHost.ConfigureKestrel(options =>
 var repo = new PluckRepository(instance, expectedLogin, selfTest);
 await using var auth = new AuthRepository(repo,selfTest);
 var app = builder.Build();
+var playAccess = new PlayAccess(expectedKey);
 app.Use(async (ctx, next) =>
 {
     ctx.Response.Headers["Cache-Control"] = "no-store";
@@ -59,7 +61,7 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
     // Only the local game requires the original inline styles and two exact
     // Leave Arena handlers. Account/API pages keep their original strict CSP.
-    ctx.Response.Headers["Content-Security-Policy"] = ctx.Request.Path.StartsWithSegments("/play")
+    ctx.Response.Headers["Content-Security-Policy"] = (ctx.Request.Path.StartsWithSegments("/play") || ctx.Request.Path.StartsWithSegments("/real"))
         ? "default-src 'none'; script-src 'self'; script-src-attr 'unsafe-hashes' 'sha256-HYUk9Bs8e0BZyEl4ihzwcjRR4PJYZ6CbS58bMfgepfU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
         : "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     if (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip) ||
@@ -76,6 +78,10 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = 403;
         return;
     }
+    await next(ctx);
+});
+app.Use(async (ctx,next)=>{
+    if(ctx.Request.Path.Equals("/play/real-arena.html",StringComparison.OrdinalIgnoreCase)){ctx.Response.Redirect("/account.html");return;}
     await next(ctx);
 });
 app.UseDefaultFiles();
@@ -148,22 +154,25 @@ app.MapGet("/health", Health);
 app.MapPost("/api/v1/matches/preview", (HttpRequest request, CancellationToken ct) => Import(request, false, ct));
 app.MapPost("/api/v1/matches/import", (HttpRequest request, CancellationToken ct) => Import(request, true, ct));
 app.MapGet("/", () => Results.Redirect("/api-test.html"));
-AuthEndpoints.Map(app,auth);
-SyncEndpoints.Map(app,auth);
+await using var recoveryMail=new RecoveryMail(selfTest,port);
+AuthEndpoints.Map(app,auth,recoveryMail,selfTest);
+playAccess.Map(app,auth);
+SyncEndpoints.Map(app,auth,playAccess);
 
 if (selfTest)
 {
     await app.StartAsync();
     try {
-        await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey);
+        await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey,recoveryMail);
         await PlayerTimingIntegrationTests.RunAsync(repo, port, operatorKey);
-        await AuthIntegrationTests.RunAsync(port);
-        await SyncIntegrationTests.RunAsync(port);
-        await ApiIntegrationTests.RunSyncBrowserAsync(port);
+        await AuthIntegrationTests.RunAsync(port,recoveryMail);
+        await SyncIntegrationTests.RunAsync(port,recoveryMail);
+        await ApiIntegrationTests.RunSyncBrowserAsync(port,recoveryMail);
         await auth.FinishTestAsync();
         Console.WriteLine("TASK14_TESTS_PASSED");
         Console.WriteLine("TASK15_TESTS_PASSED");
         Console.WriteLine("TASK16_TESTS_PASSED");
+        Console.WriteLine("TASK16A_TESTS_PASSED");
     }
     finally { await app.StopAsync(); await app.DisposeAsync(); }
 }
