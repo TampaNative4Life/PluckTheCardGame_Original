@@ -1,3 +1,4 @@
+<!-- Task 19A revision 6 | 2026-12-29 11:35:48 EST | Scoreboard columns and accessible scrollable status. Existing IDs and game engine preserved. Lines: 808 -> 808. -->
 <!-- Task 16A | 2026-12-29 ET | Security gates, verified registration, recovery and lockout | Lines: 804 -> 805. Gameplay engines and CSS unchanged. -->
 <!--
 =========================================================
@@ -494,7 +495,7 @@ gap:8px;
       }
     }
   </style>
-  <link rel="stylesheet" href="css/arena.css?v=arena-restored-20261228" />
+  <link rel="stylesheet" href="css/arena.css?v=task19a-scoreboard-polish-20261229" />
 </head>
 
 <body class="demo2">
@@ -578,7 +579,7 @@ gap:8px;
       <div class="statusBar">
         <div class="statusItem">
           <span class="statusLabel">TRUMP</span>
-          <span class="statusValue" id="trumpLabel">(not set)</span>
+          <span class="statusValue" id="trumpLabel">(not set)</span><span class="arenaDesktopTrump statusValue" id="arenaDesktopTrumpLabel" aria-hidden="true">(not set)</span>
         </div>
 
         <div class="statusDivider" aria-hidden="true"></div>
@@ -612,6 +613,11 @@ gap:8px;
     </section>
 
     <div class="turnStrip" id="turnBanner">Phase: PICK_DEALER</div>
+    <div class="arenaDesktopTurn" aria-hidden="true">
+      <span id="arenaDesktopTurnLabel">PICK</span>
+      <span id="arenaDesktopHint"></span>
+    </div>
+    <div class="arenaDesktopMode" aria-hidden="true"><span id="arenaDesktopModeLabel">Classic (7-6-4)</span></div>
     <div class="sessionControls" aria-label="Game session">
       <div class="sessionTime"><span>Elapsed</span> <span id="sessionClock" role="timer" aria-label="Active gameplay duration">00:00:00</span></div>
       <button class="btn btn-secondary" id="sessionPauseBtn" type="button" disabled>Pause</button>
@@ -621,11 +627,11 @@ gap:8px;
       </div>
     <section class="matchScoreboard" aria-labelledby="matchScoreTitle">
       <div class="matchScoreHeader">
-        <h2 id="matchScoreTitle">Match Scoreboard</h2>
+        <h2 id="matchScoreTitle">Match score</h2>
         <span id="matchScoreThreshold" class="matchScoreThreshold">Threshold: 10 against</span>
       </div>
       <table class="matchScoreTable" aria-label="Cumulative plucks from completed hands">
-        <colgroup><col class="matchScorePlayerCol"><col><col><col></colgroup>
+        <colgroup><col class="matchScorePlayerCol"><col class="matchScoreEarnedCol"><col class="matchScoreAgainstCol"><col class="matchScoreNetCol"></colgroup>
         <thead>
           <tr><th scope="col">Player</th><th scope="col">Earned</th><th scope="col">Against</th><th scope="col">Net</th></tr>
         </thead>
@@ -644,7 +650,7 @@ gap:8px;
           </tr>
         </tbody>
       </table>
-      <p class="matchScoreStatus" id="matchScoreStatus" role="status" aria-live="polite" aria-atomic="true">No completed hands yet.</p>
+      <p class="matchScoreStatus" id="matchScoreStatus" tabindex="0" role="status" aria-live="polite" aria-atomic="true">No completed hands yet.</p>
     </section>
 
     </div>
@@ -700,12 +706,11 @@ gap:8px;
           <div class="avatarWrap">
             <div class="avatar" aria-hidden="true"></div>
             <div>
-              <div class="seatName">AI2 (Left)</div>
+              <div class="seatName"><span class="seatPlayerName">AI2</span><span class="seatPosition">(Left)</span></div>
               <div class="aiHandRow" id="ai2Hand"></div>
               <div class="seatSub">
-                Quota: <strong id="ai2Quota">7</strong>
-                &nbsp;|&nbsp;
-                Tricks: <strong id="ai2Tricks">0</strong>
+                <span class="seatMetric"><span class="seatMetricLabel">Quota</span><strong id="ai2Quota">7</strong></span>
+                <span class="seatMetric"><span class="seatMetricLabel">Tricks</span><strong id="ai2Tricks">0</strong></span>
               </div>
             </div>
           </div>
@@ -715,12 +720,11 @@ gap:8px;
           <div class="avatarWrap">
             <div class="avatar" aria-hidden="true"></div>
             <div>
-              <div class="seatName">AI3 (Right)</div>
+              <div class="seatName"><span class="seatPlayerName">AI3</span><span class="seatPosition">(Right)</span></div>
               <div class="aiHandRow" id="ai3Hand"></div>
               <div class="seatSub">
-                Quota: <strong id="ai3Quota">6</strong>
-                &nbsp;|&nbsp;
-                Tricks: <strong id="ai3Tricks">0</strong>
+                <span class="seatMetric"><span class="seatMetricLabel">Quota</span><strong id="ai3Quota">6</strong></span>
+                <span class="seatMetric"><span class="seatMetricLabel">Tricks</span><strong id="ai3Tricks">0</strong></span>
               </div>
             </div>
           </div>
@@ -740,10 +744,9 @@ gap:8px;
             <div class="avatar avatar-you" aria-hidden="true"></div>
             <div style="flex:1">
               <div class="seatName">
-                Romando Sr &nbsp;|&nbsp;
-                Quota: <strong id="youQuota">4</strong>
-                &nbsp;|&nbsp;
-                Tricks: <strong id="youTricks">0</strong>
+                <span class="seatPlayerName">Romando Sr</span>
+                <span class="seatMetric"><span class="seatMetricLabel">Quota</span><strong id="youQuota">4</strong></span>
+                <span class="seatMetric"><span class="seatMetricLabel">Tricks</span><strong id="youTricks">0</strong></span>
               </div>
             </div>
           </div>
@@ -800,6 +803,6 @@ gap:8px;
   <script src="js/game-stats.js?v=task15-20261229"></script>
   <script src="js/game-sync.js?v=task16a-20261229"></script>
   <script src="js/game-session.js?v=task16a-20261229"></script>
-  <script src="js/demo2.js?v=task15-20261229"></script>
+  <script src="js/demo2.js?v=task19a-desktop-review-20261229"></script>
 </body>
 </html>

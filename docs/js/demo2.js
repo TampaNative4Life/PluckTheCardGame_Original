@@ -1,3 +1,4 @@
+// Task 19A | 2026-12-29 10:15 EST | Desktop display metadata only, existing engine rules and event handlers unchanged. Lines: 2993 -> 3003.
 // TASK 15 | 2026-12-29 05:00 EST | js/demo2.js
 // Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
 // Old lines: 2978; new lines: 2993; difference: +15.
@@ -1169,6 +1170,15 @@ document.addEventListener("DOMContentLoaded", () => {
           ? "MATCH COMPLETE"
           : "—";
       turnBannerEl.textContent = `Phase: ${phaseDisplay(phase)} • ${who} • Trick ${trickNumber}/${TOTAL_TRICKS} • ${quotaModeLabel()}`;
+
+      // Task 19A: desktop presentation only; never changes the engine state.
+      setText($("arenaDesktopTurnLabel"), phase === "PLAY" ? who : phaseDisplay(phase));
+      setText($("arenaDesktopModeLabel"), quotaModeLabel());
+      setText($("arenaDesktopTrumpLabel"), trumpSuit ? `${suitSymbol(trumpSuit)} ${suitName(trumpSuit)}` : "(not set)");
+      setText($("arenaDesktopHint"), phase === "PLAY" && who === "YOUR TURN" && leadSuit
+        ? `Follow suit: ${suitName(leadSuit)} if able.` : "");
+      document.body.dataset.arenaDealer = dealerIndex === null ? "" : players[dealerIndex].id;
+      document.body.dataset.arenaTurn = phase === "PLAY" ? who : "";
     }
 
     updateBackButton();
