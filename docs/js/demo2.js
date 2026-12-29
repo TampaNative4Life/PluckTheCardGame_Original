@@ -1,3 +1,4 @@
+// Task 22 | 2026-12-29 12:35 EST | Restore human pluck chooser visibility after an AI exchange, including saved games. Lines: 3003 -> 3006. Rules, timers, scores and layout unchanged.
 // Task 19A | 2026-12-29 10:15 EST | Desktop display metadata only, existing engine rules and event handlers unchanged. Lines: 2993 -> 3003.
 // TASK 15 | 2026-12-29 05:00 EST | js/demo2.js
 // Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
@@ -1378,6 +1379,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const entry = activePluck;
 
     if (pluckerI === 2) {
+      // A resolved AI exchange must not cover the next human's suit controls.
+      if (lastPluckEvent) hidePluckEvent();
       pluckNextBtn.disabled = true;
       pluckStatusEl.textContent = yourSummary
         ? `You are plucking ${players[pluckeeI].id}. Choose a suit. A failed attempt is lost. ${yourSummary}`
