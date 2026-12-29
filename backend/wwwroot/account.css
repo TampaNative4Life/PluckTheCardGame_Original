@@ -1,0 +1,23 @@
+/* Task 14 | Original Pluck navy and gold local account page. */
+:root{color-scheme:dark;font-family:Georgia,"Times New Roman",serif;background:#0b1426;color:#f8f5eb}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#21314c,#0b1426 60%)}
+header{display:flex;justify-content:space-between;align-items:center;padding:20px clamp(20px,6vw,72px);border-bottom:1px solid #d8b55e55}
+header a{font-size:1.6rem;font-weight:bold;letter-spacing:.15em;color:#e6c469;text-decoration:none}
+header span{color:#c5cddb;font:14px system-ui}
+main{max-width:510px;margin:32px auto;padding:0 20px 36px}
+h1{font-size:clamp(1.65rem,4vw,2.2rem);margin:0 0 20px}
+h2{font-size:1.25rem;margin:0 0 15px}
+section,details{border:1px solid #d8b55e44;background:#142139;border-radius:12px;padding:20px;margin:12px 0}
+summary{color:#e6c469;font-size:1.1rem;cursor:pointer;font-weight:bold}
+details[open] summary{margin-bottom:18px}
+form{display:grid;gap:14px}
+label{font:14px system-ui;display:grid;gap:6px;color:#e8ebf3}
+input{width:100%;min-width:0;padding:12px;color:#f7f5ec;background:#0b1426;border:1px solid #607088;border-radius:7px;font:16px system-ui}
+input:focus,button:focus-visible,summary:focus-visible{outline:2px solid #e6c469;outline-offset:3px}
+button{background:#e6c469;color:#101b2b;border:0;border-radius:7px;min-height:45px;padding:10px 16px;font:600 16px system-ui;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#notice:not(:empty){font:14px/1.5 system-ui;padding:12px;border:1px solid #d8b55e55;border-radius:7px;color:#f1dda5}
+.foot{font:12px/1.5 system-ui;color:#abb5ca}
+@media(max-width:400px){main{padding:0 12px 28px;margin-top:20px}section,details{padding:16px}.pair{grid-template-columns:1fr}}

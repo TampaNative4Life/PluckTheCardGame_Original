@@ -1,8 +1,37 @@
-# Pluck API (Task 13)
+# Pluck API (Tasks 13 and 14)
 
 This isolated Windows-only .NET 11 API is a local integration layer for the existing PluckGame SQL Server database. It uses Task 12's `dbo.usp_ImportPluckMatchJson`; it does not duplicate game or scoring logic. GitHub Pages and all Arena/Practice files remain unchanged. This is not a public deployment and is not player authentication or automatic synchronization.
 
-## Local endpoints
+## Task 14: local player accounts
+
+Task 14 adds a local player account screen at **http://127.0.0.1:5178/account.html**. It does not connect GitHub Pages to the local API, introduce public hosting, change game timing, associate gameplay with accounts, or grant players operator/ranking privileges.
+
+- Registration uses the existing `dbo.usp_RegisterUser`, unique username/email constraints and immutable database-generated PlayerID. The existing mandatory account fields are retained; new profiles default to private. The current VARCHAR schema uses ASCII registration input to avoid lossy conversions until a separately reviewed Unicode migration.
+- Passwords use versioned PBKDF2-HMAC-SHA256 (600,000 iterations, random 128-bit salt and 256-bit hash). Unsupported legacy hashes fail closed. A forced-reset account with a valid temporary credential must change it before receiving a session. Player 202 and other existing credentials are never reset by this migration; initial founder credential provisioning requires separate administrator authorization.
+- Sessions use a random 256-bit token, a hashed SQL token lookup, an eight-hour absolute expiry, HttpOnly/Secure/SameSite=Strict browser cookies, exact same-origin JSON POST requests and server-side invalidation on logout. Credential or active-status/reset changes revoke all player sessions. Local account responses return only PlayerID and username; email, names, birth date, postal code and hashes are not returned.
+- A bounded global local authentication budget and hash concurrency limit protect this development listener. HTTPS deployment, verified email/recovery, public-service rate limiting and privacy/age policy remain launch prerequisites.
+
+| Method and route | Purpose |
+| --- | --- |
+| POST /api/v1/auth/register | Create a database player and return identity, no session |
+| POST /api/v1/auth/login | Verify password and issue a new session |
+| GET /api/v1/auth/me | Return the authenticated player identity |
+| POST /api/v1/auth/logout | Revoke session and clear cookie |
+| POST /api/v1/auth/change-password | Verify current password; change it and invalidate sessions |
+| GET /account.html | Local browser registration/sign-in/password-change screen |
+
+The Task 14 schema is additive: one session table, five narrow procedures and a session-revocation trigger on PluckUsers. The trigger only reacts to changes of active status, reset status and credential hash. Attaching it changes the parent table's SQL metadata timestamp; the table's columns/indexes/constraints and all existing module definitions remain intact. Six extra explicit EXECUTE grants (five new procedures and the existing registration procedure) are issued to the Task 13 restricted API service principal. No direct data access or administrative password-reset grant is added.
+
+### Upgrade an existing verified Task 13 installation
+
+1. Take and verify a pre-migration SQL backup. Run `sql/Task14_AuthSchema.sql` with SQLCMD `-v Apply=0` and verify `TASK14_SCHEMA_PREVIEW_PASSED`. Then run with `-v Apply=1`; check `TASK14_SCHEMA_COMMITTED`. The SQL script creates and rolls back synthetic account/session fixtures, verifies all existing user and title/history rows, and commits only the new objects and grants. Identity sequences can advance.
+2. Build/publish this version using the locked dependencies and generate the publish manifest below. Generate its SHA256 hash. Keep the manifest and source under the development user's workspace. Do not publish the generated binaries or manifest.
+3. Run `Upgrade-Task14.ps1` with the verified publish path, manifest path, and manifest SHA256 in an elevated Windows administrator session. The upgrade uses the existing Task 13 service-account scheduled tasks (no new account or password). It stages and verifies the candidate files, runs both HTTP and real Chromium suites in the existing limited test task, verifies the live database after rollback, and switches only on passing results. This upgrade script targets the current founder-only development database baseline. It preserves the old app directory as a backup and attempts to restore it if the new listener fails.
+4. Check `TASK14_LOCAL_API_READY`, `TASK14_ROLLBACK_VERIFIED`, both test markers and `GET /health`. The account screen should work only on the local laptop. Use a new test credential, never a password reused from another service.
+
+The Task 13 initial installer below is historical. For a fresh installation, first build and install the known Task 13 source at commit `b806109b566447b0c885aa6dd80662404426ad6f`, then perform the Task 14 schema migration and upgrade. Do not run the Task 13 installer using the Task 14 publish output or overwrite an existing installation.
+
+## Task 13 local endpoints
 
 The production listener binds **only** to `127.0.0.1:5178`. No CORS access is enabled. The test listener uses port 5179 and shuts down after tests.
 
@@ -17,7 +46,7 @@ POST requests require uncompressed JSON, a 10 MiB maximum request body, and the 
 
 The Windows account `PluckApiService` is separate from the SQL administration account. It is not a Windows administrator or SQL sysadmin. It receives only the SQL user's explicit EXECUTE grant on the one Task 12 procedure, in addition to ordinary SQL public permissions. The application refuses to run under any other Windows identity and checks its SQL identity and privileges on each connection. Local SQL transport is shared memory (lpc:), with Windows integrated authentication; no SQL password is required. TrustServerCertificate is enabled **only for this local shared-memory connection**. A future remote connection needs a separately approved TLS configuration.
 
-## Build and verify before initial install
+## Build and generate manifest (and historical Task 13 initial install)
 
 Requires the installed .NET 11 SDK/runtime, SQL Server named instance `SRROMANDO`, database `PluckGame`, and the committed Task 12 procedure.
 
@@ -46,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-Local.ps1 -Publish
 
 The test task runs the compiled API in a restricted Windows process. It exercises real HTTP requests, five synthetic journals generated by Task 9's statistics source (Classic, High Stakes, Practice, abandoned and partial), explicitly rolled-back imports, duplicates/conflicts, rejected illicit identity/ranking/score/card data, disallowed browser origins, bad credentials and a real headless Chromium browser preview. A separate repository check exercises a failed SQL connection. Test writes are enclosed in transactions that roll back; identity sequences may advance, but no test rows remain.
 
-The test exit marker is `TASK13_TESTS_PASSED`. Production health check must then return ready. The local installer exit marker is `TASK13_LOCAL_API_READY`.
+The original Task 13 test exit marker is `TASK13_TESTS_PASSED`. Task 14 additionally requires `TASK14_TESTS_PASSED` after the rollback-only authentication suite finishes. The Task 13 initial installer exit marker is `TASK13_LOCAL_API_READY`; the Task 14 upgrade exit marker is `TASK14_LOCAL_API_READY`.
 
 ## Operating the installed service
 
@@ -65,4 +94,4 @@ Use the manual preview first. The import button asks for explicit confirmation. 
 
 ## Out of scope
 
-Public hosting / HTTPS deployment, player accounts (Task 14), player-specific timing (Task 15), automatic synchronization (Task 16), gameplay changes, app store deployment, leaderboard and ranking changes are not part of this task.
+Public hosting / HTTPS deployment, player-specific timing (Task 15), automatic synchronization (Task 16), gameplay changes, app store deployment, leaderboard and ranking changes are outside Task 14.

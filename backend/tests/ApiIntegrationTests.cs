@@ -1,4 +1,5 @@
-// Task 13 | No external tests framework required. Runs only with --self-test.
+// Task 14 | Add real-browser account tests after existing Task 13 checks.
+// Existing integration assertions are unchanged.
 using System.Diagnostics;
 using System.Net;
 using System.Net.WebSockets;
@@ -174,6 +175,7 @@ internal static class ApiIntegrationTests
                 ";document.getElementById('journal').value=" + JsonSerializer.Serialize(journal) +
                 ";document.getElementById('preview').click();true");
             Assert(await WaitFor("document.getElementById('result').textContent.includes('HTTP 200: PREVIEW_OK')"), "browser journal preview through SQL Server");
+            await AuthIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url);
         }
         finally
         {

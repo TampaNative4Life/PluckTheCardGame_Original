@@ -1,4 +1,5 @@
-// Task 13 | New file. Windows integrated auth; parameterized Task 12 procedure only.
+// Task 14 | Expose checked connection to the isolated authentication repository.
+// Task 13 match import and SQL identity checks remain unchanged.
 using System.Data;
 using Microsoft.Data.SqlClient;
 
@@ -22,7 +23,7 @@ internal sealed class PluckRepository(string instance, string expectedLogin, boo
         Pooling = true
     }.ConnectionString;
 
-    private async Task<SqlConnection> OpenRestrictedAsync(CancellationToken ct)
+    internal async Task<SqlConnection> OpenRestrictedAsync(CancellationToken ct)
     {
         var connection = new SqlConnection(connectionString);
         try

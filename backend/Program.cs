@@ -1,4 +1,5 @@
-// Task 13 | New isolated local API. Public game files and Task 12 procedure unchanged.
+// Task 14 | 2026-12-28 | Add isolated player authentication routes and tests.
+// Task 13 operator/import routes, local listener, identity and public game files unchanged.
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Principal;
@@ -7,6 +8,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Pluck.Api.Data;
+using Pluck.Api.Auth;
 using Pluck.Api.Tests;
 
 var selfTest = args.Length == 1 && args[0] == "--self-test";
@@ -44,6 +46,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.AddServerHeader = false;
 });
 var repo = new PluckRepository(instance, expectedLogin, selfTest);
+await using var auth = new AuthRepository(repo,selfTest);
 var app = builder.Build();
 app.Use(async (ctx, next) =>
 {
@@ -86,6 +89,7 @@ async Task<IResult> Health(CancellationToken ct)
     try
     {
         await repo.CheckAsync(ct);
+        await auth.CheckAsync(ct);
         return Results.Json(new { status = "ready" });
     }
     catch (Exception ex) when (ex is SqlException or InvalidOperationException)
@@ -136,16 +140,23 @@ app.MapGet("/health", Health);
 app.MapPost("/api/v1/matches/preview", (HttpRequest request, CancellationToken ct) => Import(request, false, ct));
 app.MapPost("/api/v1/matches/import", (HttpRequest request, CancellationToken ct) => Import(request, true, ct));
 app.MapGet("/", () => Results.Redirect("/api-test.html"));
+AuthEndpoints.Map(app,auth);
 
 if (selfTest)
 {
     await app.StartAsync();
-    try { await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey); }
+    try {
+        await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey);
+        await AuthIntegrationTests.RunAsync(port);
+        await auth.FinishTestAsync();
+        Console.WriteLine("TASK14_TESTS_PASSED");
+    }
     finally { await app.StopAsync(); await app.DisposeAsync(); }
 }
 else
 {
     // Check the identity and connection before the listener starts accepting requests.
     await repo.CheckAsync(CancellationToken.None);
+    await auth.CheckAsync(CancellationToken.None);
     await app.RunAsync();
 }

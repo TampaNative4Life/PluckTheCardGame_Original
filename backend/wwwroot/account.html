@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Task 14 | Local authentication screen. Existing Arena and Practice are untouched. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pluck | Player Account</title>
+<link rel="stylesheet" href="/account.css">
+<script src="/account.js" defer></script>
+</head>
+<body>
+<header><a href="/api-test.html">PLUCK</a><span>Local account</span></header>
+<main>
+<h1>Your Pluck account</h1>
+<p id="notice" role="status" aria-live="polite"></p>
+<section id="signed-in" hidden>
+<h2>Signed in</h2>
+<p id="player"></p>
+<button id="logout" type="button">Sign out</button>
+</section>
+<section id="sign-in">
+<h2>Sign in</h2>
+<form id="login-form">
+<label>Username<input name="username" id="login-user" autocomplete="username" required maxlength="40"></label>
+<label>Password<input name="password" id="login-password" type="password" autocomplete="current-password" required maxlength="128"></label>
+<button type="submit" id="login">Sign in</button>
+</form>
+</section>
+<details id="register-section">
+<summary>Create a player account</summary>
+<form id="register-form">
+<label>Username<input name="username" id="register-user" autocomplete="username" minlength="3" maxlength="40" required></label>
+<label>Email<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+<div class="pair">
+<label>First name<input name="firstName" autocomplete="given-name" maxlength="50" required></label>
+<label>Last name<input name="lastName" autocomplete="family-name" maxlength="50" required></label>
+</div>
+<div class="pair">
+<label>Birth date<input name="birthDate" type="date" autocomplete="bday" required></label>
+<label>Postal code<input name="zipCode" autocomplete="postal-code" maxlength="10" required></label>
+</div>
+<label>Password (12 to 128 characters)<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button type="submit" id="register">Create account</button>
+</form>
+</details>
+<details id="change-section">
+<summary>Change password</summary>
+<form id="change-form">
+<label>Username<input name="username" autocomplete="username" maxlength="40" required></label>
+<label>Current password<input name="currentPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
+<label>New password (12 to 128 characters)<input name="newPassword" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button type="submit">Change password</button>
+</form>
+</details>
+<p class="foot">Local development only. Do not use a password from another service.</p>
+</main>
+</body>
+</html>
