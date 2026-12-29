@@ -1,3 +1,7 @@
+// TASK 15 | 2026-12-29 05:00 EST | js/game-stats.js
+// Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
+// Old lines: 335; new lines: 429; difference: +94.
+// Existing historical change log retained below.
 // =========================================================
 // FILE: docs/js/game-stats.js
 // CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
@@ -22,7 +26,7 @@
   // Local, versioned event journal. A GameID is the existing session ID.
   // Seat IDs are not authenticated database PlayerIDs. Practice never has a
   // match winner. No ranking or network operation is performed here.
-  const SCHEMA = 1;
+  const SCHEMA = 2;
   const PREFIX = "pluck.stats.v1.";
   const SEATS = ["AI2", "AI3", "YOU"];
   const SUITS = ["S", "H", "D", "C"];
@@ -67,7 +71,7 @@
 
   function start(kind, id, meta, partial = false) {
     return {
-      SchemaVersion: SCHEMA, EngineVersion: "task9", GameID: id,
+      SchemaVersion: SCHEMA, EngineVersion: "task15", GameID: id,
       GameMode: meta.mode, GameType: kind, GameStatus: "in_progress",
       GameThreshold: kind === "arena" ? meta.threshold : null,
       AIDifficulty: kind === "arena" ? meta.difficulty : null,
@@ -79,7 +83,7 @@
       Pauses: [], Hands: [], CurrentHand: null,
       RankEligible: false, // Local AI and Practice records are not authoritative ranked data.
       // Earlier completed hands may have no event-level data in a legacy save.
-      PriorCompletedHands: 0, PriorArenaTotals: null
+      PriorCompletedHands: 0, PriorArenaTotals: null, OpenDecision: null, PendingPlays: [], LegacyOpenDecision: false
     };
   }
 
@@ -94,7 +98,7 @@
       StartDateTime: iso(), StartActiveMs: ms(elapsed), EndDateTime: null, ActivePlayMs: null,
       StatisticsCoverage: "complete", InitialHands: hands, PostPluckHands: null,
       Quotas: data.players.map(p => p.quota), Plucks: [], Tricks: [], Players: null, PriorResolvedTricks: 0,
-      TrumpOpen: null, Completed: false
+      TrumpOpen: null, Completed: false, TrumpDecisionStartedActiveMs: null, TrumpDecisionEndedActiveMs: null
     };
   }
 
@@ -124,7 +128,8 @@
       CardReturned: result.ok ? result.takeHigh : null,
       Result: result.ok ? "success" : data.suit === null ? "no_legal_suit" :
         result.reason?.includes("Victim has no") ? "recipient_void" : "failed",
-      Reason: result.ok ? null : result.reason, ActiveMs: ms(elapsed)
+      Reason: result.ok ? null : result.reason, ActiveMs: ms(elapsed),
+      ...takeDecision(j, "pluck", data.from, elapsed, "DecisionStartedActiveMs", "DecisionEndedActiveMs")
     });
   }
 
@@ -142,11 +147,18 @@
       GameID: j.GameID, HandNumber: h.HandNumber, TrickNumber: data.number,
       LeadingPlayer: SEATS[data.cards[0].playerIndex], LeadSuit: data.lead, TrumpSuit: data.trump,
       TrumpOpenBefore: h.TrumpOpen, TrumpOpenAfter: data.open,
-      Plays: data.cards.map((c, i) => ({ PlayNumber: i + 1, SeatID: SEATS[c.playerIndex], Card: c.cardStr })),
+      Plays: data.cards.map((c, i) => {
+        const pending = j.PendingPlays.find(p => p.SeatID === SEATS[c.playerIndex] && p.Card === c.cardStr);
+        return { PlayNumber: i + 1, SeatID: SEATS[c.playerIndex], Card: c.cardStr,
+          TurnStartedActiveMs: pending?.TurnStartedActiveMs ?? null,
+          CardPlayedActiveMs: pending?.CardPlayedActiveMs ?? null,
+          LegalCardCount: pending?.LegalCardCount ?? null };
+      }),
       WinningPlayer: SEATS[data.winner], WinningCard: data.cards.find(c => c.playerIndex === data.winner).cardStr,
       ActiveMs: ms(elapsed)
     });
     h.TrumpOpen = data.open;
+    j.PendingPlays = [];
   }
 
   function completeHand(j, data, elapsed) {
@@ -194,9 +206,10 @@
         StatisticsCoverage:"partial", InitialHands:null, PostPluckHands:null,
         Quotas:s.players.map(p=>p.quota), Plucks:[], Tricks:[], Players:null,
         PriorResolvedTricks:sum(s.players.map(p=>p.tricks)),
-        TrumpOpen:null, Completed:false
+        TrumpOpen:null, Completed:false, TrumpDecisionStartedActiveMs:null, TrumpDecisionEndedActiveMs:null
       };
     }
+    j.LegacyOpenDecision = true;
     return j;
   }
 
@@ -246,7 +259,7 @@
   function restore(kind, record) {
     try {
       const j = record.stats;
-      requireFact(j && j.SchemaVersion === SCHEMA && j.GameID === record.sessionId && j.GameType === kind &&
+      requireFact(j && [1, SCHEMA].includes(j.SchemaVersion) && j.GameID === record.sessionId && j.GameType === kind &&
         j.GameMode === record.state.quotaMode && j.GameStatus === "in_progress" &&
         ["complete","partial"].includes(j.StatisticsCoverage) && Array.isArray(j.Hands) && Array.isArray(j.Pauses) &&
         Number.isInteger(j.PriorCompletedHands) && j.PriorCompletedHands >= 0 &&
@@ -261,7 +274,13 @@
         requireFact(validHand(h,j.GameID,s.handNumber,false) &&
           (h.PriorResolvedTricks || 0)+h.Tricks.length === sum(s.players.map(p=>p.tricks)), "live trick checkpoint mismatch");
       }
-      return copy(j);
+      const saved = copy(j);
+      if (saved.SchemaVersion === 1) upgrade(saved);
+      // Internal checkpoint-only fields are not in the exported journal.
+      if (!Array.isArray(saved.PendingPlays)) saved.PendingPlays = [];
+      saved.PendingPlays = saved.PendingPlays.filter(p => record.state.trick.some(c =>
+        p.SeatID === SEATS[c.playerIndex] && p.Card === c.cardStr));
+      return saved;
     } catch (_) { return legacy(kind, record); }
   }
 
@@ -270,6 +289,15 @@
   // authoritative Arena score, including its last hand.
   function snapshot(j, status, elapsed, final = null) {
     const r = copy(j);
+    delete r.OpenDecision;
+    delete r.PendingPlays;
+    delete r.LegacyOpenDecision;
+    const hs = [...r.Hands, ...(r.CurrentHand ? [r.CurrentHand] : [])];
+    for (const h of hs) h.TimingCoverage = handCoverage(h);
+    const complete = r.StatisticsCoverage === "complete" && hs.every(h => h.TimingCoverage === "complete")
+      && r.Pauses.every(p => p.ResumedAt !== null || (p === r.Pauses.at(-1) && status !== "completed" && p.ActiveMs === ms(elapsed)));
+    const any = hs.some(h => h.TimingCoverage !== "unavailable") || r.Pauses.some(p => p.ResumedAt !== null);
+    r.TimingCoverage = complete ? "complete" : any ? "partial" : "unavailable";
     r.GameStatus = status;
     r.EndDateTime = status === "in_progress" ? null : iso();
     r.ActivePlayMs = ms(elapsed);
@@ -318,16 +346,82 @@
     return r;
   }
 
+  // An open opportunity is keyed by type and seat. Its monotonic start is
+  // frozen in the existing saved journal. An old in-flight opportunity is unknown.
+  function openDecision(j, data, elapsed) {
+    if (!data || !j.CurrentHand || !seat(data.seat)) {
+      j.OpenDecision = null;
+      j.LegacyOpenDecision = false;
+      return;
+    }
+    if (j.OpenDecision?.kind === data.kind && j.OpenDecision?.seat === data.seat) return;
+    j.OpenDecision = { ...data, start: j.LegacyOpenDecision ? null : ms(elapsed) };
+    j.LegacyOpenDecision = false;
+  }
+  function takeDecision(j, kind, seatIndex, elapsed, startKey, endKey) {
+    const d = j.OpenDecision;
+    const start = d?.kind === kind && d?.seat === seatIndex ? d.start : null;
+    j.OpenDecision = null;
+    j.LegacyOpenDecision = false;
+    return { [startKey]: Number.isSafeInteger(start) && start >= 0 && start <= ms(elapsed) ? start : null,
+      [endKey]: Number.isSafeInteger(start) && start >= 0 && start <= ms(elapsed) ? ms(elapsed) : null };
+  }
+  function upgrade(j) {
+    j.SchemaVersion = SCHEMA;
+    j.EngineVersion = "task15";
+    j.OpenDecision = null;
+    j.PendingPlays = [];
+    j.LegacyOpenDecision = true;
+    for (const h of [...j.Hands, ...(j.CurrentHand ? [j.CurrentHand] : [])]) {
+      h.TrumpDecisionStartedActiveMs = h.TrumpDecisionEndedActiveMs = null;
+      for (const p of h.Plucks) p.DecisionStartedActiveMs = p.DecisionEndedActiveMs = null;
+      for (const t of h.Tricks) for (const p of t.Plays) {
+        p.TurnStartedActiveMs = p.CardPlayedActiveMs = p.LegalCardCount = null;
+      }
+    }
+    for (const p of j.Pauses) p.PausedBySeatID = p.ResumedAt = p.ResumedActiveMs = null;
+  }
+  function handCoverage(h) {
+    const facts = [...h.Plucks.map(p => p.DecisionStartedActiveMs),
+      ...h.Tricks.flatMap(t => t.Plays.map(p => p.TurnStartedActiveMs))];
+    if (h.TrumpSuit) facts.push(h.TrumpDecisionStartedActiveMs);
+    if (h.StatisticsCoverage === "complete" && facts.every(Number.isSafeInteger) &&
+        h.Tricks.every(t => t.Plays.every(p => Number.isSafeInteger(p.LegalCardCount)))) return "complete";
+    return facts.some(Number.isSafeInteger) ? "partial" : "unavailable";
+  }
+
   function apply(j, event, data, elapsed) {
     if (!j) return;
     switch(event) {
-      case "hand": beginHand(j,data,elapsed); break;
-      case "trump": if (j.CurrentHand && SUITS.includes(data.trump)) j.CurrentHand.TrumpSuit = data.trump; break;
+      case "hand": j.OpenDecision = null; j.PendingPlays = []; j.LegacyOpenDecision = false; beginHand(j,data,elapsed); break;
+      case "decision": case "decisionSync": openDecision(j,data,elapsed); break;
+      case "cardAccepted":
+        j.PendingPlays.push({ SeatID: SEATS[data.seat], Card: data.card, LegalCardCount: data.legalCount,
+          ...takeDecision(j, "card", data.seat, elapsed, "TurnStartedActiveMs", "CardPlayedActiveMs") });
+        break;
+      case "undoTrick": j.PendingPlays = []; j.OpenDecision = null; j.LegacyOpenDecision = false; break;
+      case "trump":
+        if (j.CurrentHand && SUITS.includes(data.trump)) {
+          j.CurrentHand.TrumpSuit = data.trump;
+          Object.assign(j.CurrentHand, takeDecision(j, "trump", data.seat, elapsed,
+            "TrumpDecisionStartedActiveMs", "TrumpDecisionEndedActiveMs"));
+        }
+        break;
       case "play": openPlay(j,data); break;
       case "pluck": pluck(j,data,elapsed); break;
       case "trick": resolve(j,data,elapsed); break;
       case "handComplete": completeHand(j,data,elapsed); break;
-      case "pause": j.Pauses.push({Reason:data.reason, At:iso(), ActiveMs:ms(elapsed)}); break;
+      case "pause": j.Pauses.push({Reason:data.reason, At:iso(), ActiveMs:ms(elapsed),
+        PausedBySeatID:data.manual ? "YOU" : null, ResumedAt:null, ResumedActiveMs:null}); break;
+      case "resume": {
+        const p = j.Pauses.at(-1);
+        // Only pair a genuine pause with its resume. Legacy historical pauses
+        // are intentionally left unknown unless the active clock is identical.
+        if (p && p.ResumedAt === null && p.ActiveMs === ms(elapsed)) {
+          p.ResumedAt = iso(); p.ResumedActiveMs = ms(elapsed);
+        }
+        break;
+      }
     }
   }
 

@@ -1,3 +1,4 @@
+// Task 15 | 2026-12-29 EST | Add timing-journal regression suite; unchanged local API permissions.
 // Task 14 | 2026-12-28 | Add isolated player authentication routes and tests.
 // Task 13 operator/import routes, local listener, identity and public game files unchanged.
 using System.Net;
@@ -128,7 +129,7 @@ async Task<IResult> Import(HttpRequest request, bool apply, CancellationToken ct
     {
         if (ex.Message.StartsWith("Conflicting existing snapshot:", StringComparison.Ordinal))
             return Error(409, "snapshot_conflict", "This game already has a different imported snapshot.");
-        return Error(422, "invalid_journal", "Journal did not pass the Task 12 validation rules.");
+        return Error(422, "invalid_journal", "Journal did not pass the game and timing validation rules.");
     }
     catch (SqlException ex) when (ex.Number is 245 or 8114 or 8115 or 241 or 242 or 2628 or 8152 or 13609)
     { return Error(422, "invalid_journal", "Journal contains an invalid or overflowing field."); }
@@ -147,9 +148,11 @@ if (selfTest)
     await app.StartAsync();
     try {
         await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey);
+        await PlayerTimingIntegrationTests.RunAsync(repo, port, operatorKey);
         await AuthIntegrationTests.RunAsync(port);
         await auth.FinishTestAsync();
         Console.WriteLine("TASK14_TESTS_PASSED");
+        Console.WriteLine("TASK15_TESTS_PASSED");
     }
     finally { await app.StopAsync(); await app.DisposeAsync(); }
 }

@@ -95,3 +95,33 @@ Use the manual preview first. The import button asks for explicit confirmation. 
 ## Out of scope
 
 Public hosting / HTTPS deployment, player-specific timing (Task 15), automatic synchronization (Task 16), gameplay changes, app store deployment, leaderboard and ranking changes are outside Task 14.
+
+## Task 15: player decision timing (2026-12-29)
+
+Browser journals now use SchemaVersion 2 / EngineVersion task15. The existing
+local operator-key protected /api/v1/matches/preview and /api/v1/matches/import
+routes select the original v1 or new v2 stored procedure based on SchemaVersion.
+No new listener, account identity claims or ranking privileges are introduced.
+
+Apply `sql/Task15_PlayerTiming.sql` with SQLCMD only after a verified database
+backup. Use `-v Apply15=0` for the rollback-only migration preview; explicitly use
+`-v Apply15=1` after preview and integration tests pass. The script adds nullable
+coverage, trump decision fields, a legal-card count, two aggregate views and
+one versioned procedure. It grants only EXECUTE on that procedure to the
+existing restricted API service account. Prior rows retain NULL timing.
+
+Canonical timings are measured from each legal opportunity to the accepted
+action, on the existing pause-aware monotonic active clock. AI timing includes
+its configured response delay; Practice AI pluck timing starts on the
+user-triggered action, not time waiting for the user. Undo discards pending
+timings for the cancelled trick; resolved tricks retain three plays. Unresolved
+plays never become fabricated trick outcomes. Participation is the sum of
+accepted canonical decision times only, not total seat/table elapsed time.
+Coverage and observed counts distinguish complete, partial and unavailable
+timing. Unknown historical values remain NULL.
+
+The two views provide hand and match summaries, including observed and timed
+sample counts, forced and choice play timing, plucks, trump decisions, and
+manual pauses. Human and AI seats remain separate; these local records are
+unranked. Permanent authenticated PlayerID association and automatic sync of
+the public GitHub Pages game are outside Task 15.

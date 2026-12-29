@@ -1,6 +1,8 @@
+// Task 15 | 2026-12-29 EST | Dispatch validated journal v2 to its own procedure; preserve v1.
 // Task 14 | Expose checked connection to the isolated authentication repository.
 // Task 13 match import and SQL identity checks remain unchanged.
 using System.Data;
+using System.Text.Json;
 using Microsoft.Data.SqlClient;
 
 namespace Pluck.Api.Data;
@@ -41,7 +43,8 @@ internal sealed class PluckRepository(string instance, string expectedLogin, boo
                     COALESCE(HAS_PERMS_BY_NAME('dbo.PluckUsers','OBJECT','SELECT'),0),
                     COALESCE(HAS_PERMS_BY_NAME('dbo.PluckMatches','OBJECT','INSERT'),0),
                     COALESCE(HAS_PERMS_BY_NAME('dbo.PluckMatches','OBJECT','UPDATE'),0),
-                    COALESCE(HAS_PERMS_BY_NAME('dbo.PluckMatches','OBJECT','DELETE'),0);
+                    COALESCE(HAS_PERMS_BY_NAME('dbo.PluckMatches','OBJECT','DELETE'),0),
+                    COALESCE(HAS_PERMS_BY_NAME('dbo.usp_ImportPluckMatchJsonV2','OBJECT','EXECUTE'),0);
                 """;
             command.CommandTimeout = 5;
             await using var reader = await command.ExecuteReaderAsync(ct);
@@ -49,7 +52,7 @@ internal sealed class PluckRepository(string instance, string expectedLogin, boo
                 !string.Equals(reader.GetString(0), expectedLogin, StringComparison.OrdinalIgnoreCase) ||
                 reader.GetString(1) != "PluckGame" ||
                 reader.GetInt32(2) != 0 || reader.GetInt32(3) != 0 || reader.GetInt32(4) != 1 ||
-                Enumerable.Range(5, 7).Any(i => reader.GetInt32(i) != 0))
+                Enumerable.Range(5, 7).Any(i => reader.GetInt32(i) != 0) || reader.GetInt32(12) != 1)
                 throw new InvalidOperationException("Restricted SQL identity verification failed.");
             return connection;
         }
@@ -71,7 +74,12 @@ internal sealed class PluckRepository(string instance, string expectedLogin, boo
         await using var command = connection.CreateCommand();
         command.Transaction = tx;
         command.CommandType = CommandType.StoredProcedure;
-        command.CommandText = "dbo.usp_ImportPluckMatchJson";
+        // Application chooses one fixed stored procedure. No client-supplied
+        // procedure name, SQL text, identity or ranking claim is trusted.
+        using var document = JsonDocument.Parse(json);
+        var v2 = document.RootElement.TryGetProperty("SchemaVersion", out var schema)
+            && schema.ValueKind == JsonValueKind.Number && schema.TryGetInt32(out var version) && version == 2;
+        command.CommandText = v2 ? "dbo.usp_ImportPluckMatchJsonV2" : "dbo.usp_ImportPluckMatchJson";
         command.CommandTimeout = 90;
         command.Parameters.Add("@Payload", SqlDbType.NVarChar, -1).Value = json;
         command.Parameters.Add("@Apply", SqlDbType.Bit).Value = apply;

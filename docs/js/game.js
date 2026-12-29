@@ -1,3 +1,7 @@
+// TASK 15 | 2026-12-29 05:00 EST | js/game.js
+// Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
+// Old lines: 1423; new lines: 1439; difference: +16.
+// Existing historical change log retained below.
 // =========================================================
 // FILE: docs/js/game.js
 // CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
@@ -870,6 +874,8 @@
     const suits = availablePluckSuits(pluckerI, pluckeeI);
 
     if (pluckerI === 2){ render(); return; }
+    // Practice AI plucking is user-triggered; pre-click waiting is not AI time.
+    session.record("decision", { kind: "pluck", seat: pluckerI });
 
     if (!suits.length){
       session.record("pluck", { from: pluckerI, to: pluckeeI, suit: null, result: { ok: false, reason: "No unused suit available." } });
@@ -927,7 +933,7 @@
 
   function setTrump(suit){
     trumpSuit = suit;
-    session.record("trump", { trump: suit });
+    session.record("trump", { trump: suit, seat: dealerIndex });
     trumpOpen = (trumpSuit === "C"); // your rule
     renderTrumpAce();
     highlightTrumpButton();
@@ -1050,10 +1056,12 @@
   function playCard(pi, handIdx){
     if (!session.canAct() || !canPlayTurn(pi) || !Number.isInteger(handIdx) ||
         !legalCardsFor(pi).includes(handIdx)) return false;
+    const legalCount = legalCardsFor(pi).length;
     const cardStr = players[pi].hand.splice(handIdx, 1)[0];
     if (!cardStr) return false;
 
     if (trick.length === 0) setLeadSuitFromFirst(cardStr);
+    session.record("cardAccepted", { seat: pi, card: cardStr, legalCount });
     trick.push({ playerIndex: pi, cardStr });
     updateTrumpOpen(cardStr);
 
@@ -1157,6 +1165,7 @@
     const caller = dealerIndex;
 
     if (caller !== 2){
+      session.record("decision", { kind: "trump", seat: caller });
       const suit = chooseTrumpFromOwnHand(caller);
       setTrump(suit);
       msg(`${players[caller].id} selected trump: ${suitName(suit)}.`);
@@ -1384,6 +1393,13 @@
     kind: "practice",
     jobNames: ["phase", "next", "advance", "resolve", "ai", "kick"],
     capture: captureSessionState,
+    decision: () => {
+      if (phase === "TRUMP_PICK" && !trumpSuit) return { kind: "trump", seat: dealerIndex };
+      if (phase === "PLUCK" && pluckQueue.length && pluckQueue[0].pluckerIndex === 2)
+        return { kind: "pluck", seat: pluckQueue[0].pluckerIndex };
+      if (phase === "PLAY" && canPlayTurn(turnIndex)) return { kind: "card", seat: turnIndex };
+      return null;
+    },
     validate: (state, jobs) => window.PluckGameSession.validate(state, jobs, makeDeck51(), QUOTA_MODES, false),
     restore: restoreSessionState,
     run: runSessionAction,

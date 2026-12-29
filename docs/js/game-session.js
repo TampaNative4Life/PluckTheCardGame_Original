@@ -1,3 +1,7 @@
+// TASK 15 | 2026-12-29 05:00 EST | js/game-session.js
+// Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
+// Old lines: 624; new lines: 635; difference: +11.
+// Existing historical change log retained below.
 // =========================================================
 // FILE: docs/js/game-session.js
 // CHANGE DATE: 2026-12-27 15:54:03 EST (UTC-0500)
@@ -380,21 +384,24 @@
 
     function checkpoint() {
       if (!active || finished || conflict || invalid) return;
+      // At the end of an accepted transition, the next legal action is available.
+      // Repeated checkpoints do not reset the open decision; paused time is frozen.
+      if (!paused && stats) record("decisionSync", adapter.decision?.() || null);
       if (!storageAvailable) {
         if (practiceArchiveDirty && archive("in_progress")) practiceArchiveDirty = false;
         return;
       }
       if (!currentSaveMatches()) return;
-      const record = {
+      const savedCheckpoint = {
         schema: SCHEMA, kind: adapter.kind, sessionId, revision: revision + 1,
         writer, savedAt: Date.now(), elapsedMs: elapsedMs(),
         state: adapter.capture(), jobs: jobList(), stats
       };
       try {
-        const raw = JSON.stringify(record);
+        const raw = JSON.stringify(savedCheckpoint);
         window.localStorage.setItem(key, raw);
         expectedRaw = raw;
-        revision = record.revision;
+        revision = savedCheckpoint.revision;
         lastCheckpoint = now();
       } catch (_) { storageFailed(); }
       if (practiceArchiveDirty && archive("in_progress")) practiceArchiveDirty = false;
@@ -407,7 +414,7 @@
       reason = message;
       freezeJobs();
       stopClock();
-      record("pause", { reason: message });
+      record("pause", { reason: message, manual: message === "You paused the game." });
       checkpoint();
       showDialog();
     }
@@ -471,6 +478,9 @@
       sessionId = record.sessionId;
       revision = record.revision;
       stats = statsAPI.restore(adapter.kind, record);
+      // A normal pagehide already records a pause. For crash recovery the start
+      // is unknown; do not backdate or invent a pause event.
+      if (record.stats?.SchemaVersion !== 2) stats.LegacyOpenDecision = true;
       statsWarning = stats.StatisticsCoverage === "partial" ? "Earlier game statistics are incomplete." : "";
       practiceArchiveDirty = adapter.kind === "practice" && stats.Hands.length > 0;
       // Set the named continuation before rebuilding the game controls.
@@ -526,6 +536,7 @@
       if (!active) return;
       paused = false;
       closeDialog();
+      record("resume");
       startClock();
       // Claim the latest save before letting any scheduled action run.
       checkpoint();

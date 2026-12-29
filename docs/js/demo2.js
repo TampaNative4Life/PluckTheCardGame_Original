@@ -1,3 +1,7 @@
+// TASK 15 | 2026-12-29 05:00 EST | js/demo2.js
+// Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
+// Old lines: 2978; new lines: 2993; difference: +15.
+// Existing historical change log retained below.
 /*
 =========================================================
 FILE: docs/js/demo2.js
@@ -546,6 +550,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     clearPendingAIAction();
+    session.record("undoTrick");
 
     for (let i = 0; i < 3; i++) {
       players[i].hand = currentTrickSnapshot.hands[i].slice();
@@ -1949,7 +1954,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function setTrump(suit) {
     trumpSuit = suit;
-    session.record("trump", { trump: suit });
+    session.record("trump", { trump: suit, seat: dealerIndex });
     trumpOpen = trumpSuit === "C";
     clearPendingAIAction();
     clearCurrentTrickSnapshot();
@@ -1981,10 +1986,12 @@ document.addEventListener("DOMContentLoaded", () => {
       saveCurrentTrickSnapshot();
     }
 
+    const legalCount = legalCardsFor(pi).length;
     const cardStr = players[pi].hand.splice(handIdx, 1)[0];
 
     if (trick.length === 0) setLeadSuitFromFirst(cardStr);
 
+    session.record("cardAccepted", { seat: pi, card: cardStr, legalCount });
     trick.push({ playerIndex: pi, cardStr });
     updateTrumpOpen(cardStr);
 
@@ -2536,6 +2543,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderAll();
 
     if (dealerIndex !== 2) {
+      session.record("decision", { kind: "trump", seat: dealerIndex });
       const suit = chooseTrumpFromOwnHand(dealerIndex);
       setTrump(suit);
       msg(`${players[dealerIndex].id} selected trump: ${suitName(suit)}.`);
@@ -2925,6 +2933,13 @@ document.addEventListener("DOMContentLoaded", () => {
     kind: "arena",
     jobNames: ["phase", "pluck", "next", "advance", "resolve", "ai", "kick"],
     capture: captureSessionState,
+    decision: () => {
+      if (phase === "TRUMP_PICK" && !trumpSuit) return { kind: "trump", seat: dealerIndex };
+      if (phase === "PLUCK" && pluckQueue.length && !pluckEventBusy)
+        return { kind: "pluck", seat: pluckQueue[0].pluckerIndex };
+      if (phase === "PLAY" && canPlayTurn(turnIndex)) return { kind: "card", seat: turnIndex };
+      return null;
+    },
     validate: (state, jobs) => window.PluckGameSession.validate(state, jobs, makeDeck51(), QUOTA_MODES, true),
     restore: restoreSessionState,
     run: runSessionAction,
