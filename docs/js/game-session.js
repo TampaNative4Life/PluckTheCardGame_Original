@@ -1,3 +1,6 @@
+// TASK 16 | 2026-12-29 EST | Durable local synchronization hooks only.
+// Original gameplay, timing, session storage keys and public layout unchanged.
+// Old lines: 635; new lines: 646; diff: +11.
 // TASK 15 | 2026-12-29 05:00 EST | js/game-session.js
 // Individual timing from accepted actions; preserves all rules, AI, scoring and appearance.
 // Old lines: 624; new lines: 635; difference: +11.
@@ -177,6 +180,8 @@
     let confirmingDiscard = false, discardRaw = null, reason = "", warning = "";
     const jobs = new Map();
     const statsAPI = window.PluckGameStats;
+    const syncAPI = window.PluckGameSync;
+    const syncBound = () => syncAPI?.owns(adapter.kind, sessionId);
     let stats = null, statsWarning = "", archiveWarning = "", practiceArchiveDirty = false;
     const pendingHistory = new Map();
 
@@ -184,7 +189,7 @@
       if (!stats || !active) return;
       try {
         statsAPI.apply(stats, event, data, elapsedMs());
-        if (event === "handComplete" && adapter.kind === "practice") practiceArchiveDirty = true;
+        if (event === "handComplete" && (adapter.kind === "practice" || syncBound())) practiceArchiveDirty = true;
       } catch (_) {
         // A data collection problem must never change a card, score or turn.
         stats.StatisticsCoverage = "partial";
@@ -198,6 +203,7 @@
       if (!result) return true;
       try {
         statsAPI.persist(result);
+        if (syncAPI?.owns(result.GameType, result.GameID)) syncAPI.notify(result.GameType, result.GameID);
         pendingHistory.delete(result.GameID);
         archiveWarning = pendingHistory.size ? "Some game history is not saved." : "";
         return true;
@@ -250,7 +256,7 @@
       const finalClock = el("sessionFinalClock");
       if (finalClock) finalClock.textContent = value;
       pauseBtn.disabled = !active || paused || finished;
-      status.textContent = [warning, statsWarning, archiveWarning].filter(Boolean).join(" ");
+      status.textContent = [warning, statsWarning, archiveWarning, syncAPI?.status(adapter.kind, sessionId)].filter(Boolean).join(" ");
     }
 
     function storageFailed() {
@@ -348,7 +354,7 @@
       const summary = active && !invalid ? adapter.summary() : "";
       detail.textContent = confirmingDiscard
         ? "Starting a new game permanently discards the unfinished game on this device."
-        : [reason, summary, warning, statsWarning, archiveWarning].filter(Boolean).join(" ");
+        : [reason, summary, warning, statsWarning, archiveWarning, syncAPI?.status(adapter.kind, sessionId)].filter(Boolean).join(" ");
       resumeBtn.textContent = conflict ? "Resume Latest Saved Game" : "Resume Game";
       resumeBtn.disabled = invalid || (!active && !conflict) || confirmingDiscard;
       newBtn.textContent = confirmingDiscard ? "Discard and Start New Game" : "Start New Game";
@@ -416,6 +422,7 @@
       stopClock();
       record("pause", { reason: message, manual: message === "You paused the game." });
       checkpoint();
+      if (syncBound() && !conflict && !invalid && (stats?.CurrentHand || stats?.Hands.length)) archive("in_progress");
       showDialog();
     }
 
@@ -482,7 +489,7 @@
       // is unknown; do not backdate or invent a pause event.
       if (record.stats?.SchemaVersion !== 2) stats.LegacyOpenDecision = true;
       statsWarning = stats.StatisticsCoverage === "partial" ? "Earlier game statistics are incomplete." : "";
-      practiceArchiveDirty = adapter.kind === "practice" && stats.Hands.length > 0;
+      practiceArchiveDirty = (adapter.kind === "practice" || syncBound()) && stats.Hands.length > 0;
       // Set the named continuation before rebuilding the game controls.
       for (const job of record.jobs) schedule(job.name, job.remaining, job.data);
       adapter.restore(record.state);
@@ -521,6 +528,7 @@
       sessionId = writer + ":" + Date.now();
       retryHistory();
       stats = statsAPI.start(adapter.kind, sessionId, meta);
+      syncAPI?.bind(adapter.kind, sessionId);
       statsWarning = "";
       practiceArchiveDirty = false;
       startClock();
@@ -608,6 +616,9 @@
       return archived;
     }
 
+    if (syncAPI) window.addEventListener("pluck-sync-status", () => {
+      if (paused && dialog.open) showDialog(); else updateClock();
+    });
     pauseBtn.addEventListener("click", () => pause());
     resumeBtn.addEventListener("click", resume);
     newBtn.addEventListener("click", requestNew);

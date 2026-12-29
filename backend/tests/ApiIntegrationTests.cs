@@ -1,3 +1,4 @@
+// Task 16 | Run authenticated local Arena synchronization in existing isolated Chromium profile.
 // Task 14 | Add real-browser account tests after existing Task 13 checks.
 // Existing integration assertions are unchanged.
 using System.Diagnostics;
@@ -93,7 +94,13 @@ internal static class ApiIntegrationTests
         Console.WriteLine("TASK13_TESTS_PASSED");
     }
 
-    private static async Task BrowserAsync(string url, string key, string journal, CancellationToken ct)
+    internal static async Task RunSyncBrowserAsync(int port)
+    {
+        using var limit=new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        await BrowserAsync($"http://127.0.0.1:{port}", "", "", limit.Token, true);
+    }
+
+    private static async Task BrowserAsync(string url, string key, string journal, CancellationToken ct,bool syncOnly=false)
     {
         // Real Chromium browser, isolated profile, loopback-only DevTools.
         var chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
@@ -107,7 +114,7 @@ internal static class ApiIntegrationTests
         using var process = new Process { StartInfo = new ProcessStartInfo(browser) { UseShellExecute = false, CreateNoWindow = true } };
         foreach (var arg in new[] { "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
             "--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", "--log-level=3",
-            "--user-data-dir=" + profile, url + "/api-test.html" })
+            "--user-data-dir=" + profile, url + (syncOnly ? "/account.html" : "/api-test.html") })
             process.StartInfo.ArgumentList.Add(arg);
         try
         {
@@ -135,11 +142,11 @@ internal static class ApiIntegrationTests
             using var ws = new ClientWebSocket();
             await ws.ConnectAsync(new Uri(wsUrl), ct);
             int id = 0;
-            async Task<JsonNode?> Eval(string expression)
+            async Task<JsonNode?> DevTools(string method, object parameters)
             {
                 var call = ++id;
                 var payload = JsonSerializer.SerializeToUtf8Bytes(new
-                { id = call, method = "Runtime.evaluate", @params = new { expression, returnByValue = true, awaitPromise = true } });
+                { id = call, method, @params = parameters });
                 await ws.SendAsync(new ArraySegment<byte>(payload), WebSocketMessageType.Text, true, ct);
                 while (true)
                 {
@@ -154,20 +161,50 @@ internal static class ApiIntegrationTests
                     } while (!chunk.EndOfMessage);
                     var result = JsonNode.Parse(ms.ToArray());
                     if (result?["id"]?.GetValue<int>() != call) continue;
-                    if (result["error"] is not null || result["result"]?["exceptionDetails"] is not null)
+                    if (result["error"] is not null)
+                        throw new InvalidOperationException("DevTools "+method+" failed: "+result["error"]?["message"]?.GetValue<string>());
+                    if (result["result"]?["exceptionDetails"] is not null)
                         throw new InvalidOperationException("Browser evaluation failed.");
-                    return result["result"]?["result"]?["value"];
+                    return result["result"];
                 }
+            }
+            async Task<JsonNode?> Eval(string expression)
+                => (await DevTools("Runtime.evaluate",new { expression, returnByValue = true, awaitPromise = true }))?["result"]?["value"];
+            // Task 16 browser runs as a scheduled restricted service in a
+            // noninteractive Windows session. Emulate an active tab for the
+            // pause/resume scenario, not automatic blur certification.
+            if(syncOnly)
+            {
+                await DevTools("Page.enable",new {});
+                await DevTools("Page.bringToFront",new {});
+                await DevTools("Emulation.setFocusEmulationEnabled",new { enabled=true });
+                // Deterministic deal for the integration scenario; the original
+                // browser engine remains unchanged outside this test profile.
+                await DevTools("Page.addScriptToEvaluateOnNewDocument",new { source="(()=>{let seed=10; Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);})()" });
+                // Navigate through DevTools, not a timer in a document that
+                // may still be loading. This is a real browser navigation.
+                var nav=await DevTools("Page.navigate",new { url=url+"/account.html" });
+                if(nav?["errorText"] is not null)
+                    throw new InvalidOperationException("Account navigation failed: "+nav["errorText"]!.GetValue<string>());
             }
             async Task<bool> WaitFor(string expression)
             {
                 for (int i = 0; i < 100; i++)
                 {
-                    if ((await Eval(expression))?.GetValue<bool>() == true) return true;
+                    try
+                    {
+                        if ((await Eval(expression))?.GetValue<bool>() == true) return true;
+                    }
+                    catch(InvalidOperationException ex) when (ex.Message.Contains("Cannot find context",StringComparison.OrdinalIgnoreCase)
+                        || ex.Message.Contains("Execution context was destroyed",StringComparison.OrdinalIgnoreCase))
+                    { /* Navigation can briefly replace the evaluation context. */ }
                     await Task.Delay(200, ct);
                 }
+                if(syncOnly)
+                    Console.WriteLine("BROWSER_WAIT_TIMEOUT: "+(await Eval("JSON.stringify({path:location.pathname,title:document.title,ready:document.readyState,focus:document.hasFocus(),status:document.getElementById('sessionSaveStatus')?.textContent||null,dialog:document.getElementById('sessionDialog')?.open||false})"))?.GetValue<string>());
                 return false;
             }
+            if(syncOnly){await SyncIntegrationTests.VerifyBrowserAsync(Eval,WaitFor,url);return;}
             Assert(await WaitFor("document.readyState==='complete' && !!document.getElementById('health')"), "browser page loaded");
             await Eval("document.getElementById('health').click(); true");
             Assert(await WaitFor("document.getElementById('health-result').textContent.includes('HTTP 200: ready')"), "browser health request");

@@ -1,3 +1,4 @@
+// Task 16 | Authenticated local sync and same-origin game assets, no public listener.
 // Task 15 | 2026-12-29 EST | Add timing-journal regression suite; unchanged local API permissions.
 // Task 14 | 2026-12-28 | Add isolated player authentication routes and tests.
 // Task 13 operator/import routes, local listener, identity and public game files unchanged.
@@ -11,6 +12,7 @@ using Microsoft.Data.SqlClient;
 using Pluck.Api.Data;
 using Pluck.Api.Auth;
 using Pluck.Api.Tests;
+using Pluck.Api.Sync;
 
 var selfTest = args.Length == 1 && args[0] == "--self-test";
 if (args.Length > 0 && !selfTest) throw new InvalidOperationException("Unexpected command-line arguments.");
@@ -55,7 +57,11 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["X-Frame-Options"] = "DENY";
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
-    ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+    // Only the local game requires the original inline styles and two exact
+    // Leave Arena handlers. Account/API pages keep their original strict CSP.
+    ctx.Response.Headers["Content-Security-Policy"] = ctx.Request.Path.StartsWithSegments("/play")
+        ? "default-src 'none'; script-src 'self'; script-src-attr 'unsafe-hashes' 'sha256-HYUk9Bs8e0BZyEl4ihzwcjRR4PJYZ6CbS58bMfgepfU='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        : "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     if (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip) ||
         ctx.Request.Host.Port != port ||
         !(ctx.Request.Host.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
@@ -91,6 +97,7 @@ async Task<IResult> Health(CancellationToken ct)
     {
         await repo.CheckAsync(ct);
         await auth.CheckAsync(ct);
+        await auth.CheckSyncAsync(ct);
         return Results.Json(new { status = "ready" });
     }
     catch (Exception ex) when (ex is SqlException or InvalidOperationException)
@@ -142,6 +149,7 @@ app.MapPost("/api/v1/matches/preview", (HttpRequest request, CancellationToken c
 app.MapPost("/api/v1/matches/import", (HttpRequest request, CancellationToken ct) => Import(request, true, ct));
 app.MapGet("/", () => Results.Redirect("/api-test.html"));
 AuthEndpoints.Map(app,auth);
+SyncEndpoints.Map(app,auth);
 
 if (selfTest)
 {
@@ -150,9 +158,12 @@ if (selfTest)
         await ApiIntegrationTests.RunAsync(repo, instance, expectedLogin, port, operatorKey);
         await PlayerTimingIntegrationTests.RunAsync(repo, port, operatorKey);
         await AuthIntegrationTests.RunAsync(port);
+        await SyncIntegrationTests.RunAsync(port);
+        await ApiIntegrationTests.RunSyncBrowserAsync(port);
         await auth.FinishTestAsync();
         Console.WriteLine("TASK14_TESTS_PASSED");
         Console.WriteLine("TASK15_TESTS_PASSED");
+        Console.WriteLine("TASK16_TESTS_PASSED");
     }
     finally { await app.StopAsync(); await app.DisposeAsync(); }
 }
@@ -161,5 +172,6 @@ else
     // Check the identity and connection before the listener starts accepting requests.
     await repo.CheckAsync(CancellationToken.None);
     await auth.CheckAsync(CancellationToken.None);
+    await auth.CheckSyncAsync(CancellationToken.None);
     await app.RunAsync();
 }

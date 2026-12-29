@@ -1,3 +1,4 @@
+// Task 16 | Add authenticated journal synchronization with existing rollback test gate.
 // Task 14 | 2026-12-28 | Parameterized account/session operations.
 // Uses the Task 13 restricted SQL connection. Test requests share one rollback transaction.
 using System.Data;
@@ -7,6 +8,7 @@ namespace Pluck.Api.Auth;
 
 internal sealed record PlayerIdentity(int PlayerId, string Username);
 internal sealed record Credential(int PlayerId, string Username, string PasswordHash, bool ResetRequired);
+internal sealed record SyncResult(string Status,long? MatchID);
 internal sealed record Registration(string Username,string Email,string FirstName,string LastName,DateTime BirthDate,string ZipCode);
 
 internal sealed class AuthRepository(PluckRepository repository, bool testRollback) : IAsyncDisposable
@@ -123,6 +125,43 @@ internal sealed class AuthRepository(PluckRepository repository, bool testRollba
             Text(c,"@OldPasswordHash",255,user.PasswordHash);Text(c,"@NewPasswordHash",255,replacement);
             return await c.ExecuteScalarAsync(ct) is true;
         },ct);
+
+    // Task 16: reuse the authentication test transaction so no fixture persists.
+    public Task<SyncResult> SyncAsync(byte[] token,int expectedPlayer,int revision,string payload,CancellationToken ct) =>
+        Run(async(db,tx)=>{
+            await using var c=Command(db,tx,"dbo.usp_SyncPluckMatch");
+            c.CommandTimeout=90;
+            Token(c,token);
+            c.Parameters.Add("@ExpectedPlayerID",SqlDbType.Int).Value=expectedPlayer;
+            c.Parameters.Add("@Revision",SqlDbType.Int).Value=revision;
+            c.Parameters.Add("@Payload",SqlDbType.NVarChar,-1).Value=payload;
+            var match=c.Parameters.Add("@MatchID",SqlDbType.BigInt);match.Direction=ParameterDirection.Output;
+            var status=c.Parameters.Add("@SyncStatus",SqlDbType.VarChar,20);status.Direction=ParameterDirection.Output;
+            await c.ExecuteNonQueryAsync(ct);
+            var value=status.Value as string;
+            if(value is not ("SYNCED" or "DUPLICATE"))throw new InvalidOperationException("Unexpected sync result.");
+            return new SyncResult(value,match.Value is long id?id:null);
+        },ct);
+
+    public async Task CheckSyncAsync(CancellationToken ct)
+    {
+        await using var db=await repository.OpenRestrictedAsync(ct);
+        await using var c=db.CreateCommand();
+        c.CommandText="""
+            SELECT CASE WHEN HAS_PERMS_BY_NAME('dbo.usp_SyncPluckMatch','OBJECT','EXECUTE')=1
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncGames','OBJECT','SELECT'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncGames','OBJECT','INSERT'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncGames','OBJECT','UPDATE'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncGames','OBJECT','DELETE'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncReceipts','OBJECT','SELECT'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncReceipts','OBJECT','INSERT'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncReceipts','OBJECT','UPDATE'),0)=0
+              AND COALESCE(HAS_PERMS_BY_NAME('dbo.PluckSyncReceipts','OBJECT','DELETE'),0)=0
+              THEN 1 ELSE 0 END;
+            """;
+        c.CommandTimeout=5;
+        if(await c.ExecuteScalarAsync(ct) is not 1)throw new InvalidOperationException("Restricted sync grants not ready.");
+    }
 
     public async Task FinishTestAsync()
     {

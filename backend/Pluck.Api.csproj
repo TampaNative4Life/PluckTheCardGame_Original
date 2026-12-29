@@ -12,6 +12,21 @@
     <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <!-- Pin audited transitive dependency to the patched release (GHSA-jhxf-6qff-p2jg). -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- Copy approved active docs with exact relative paths; never include backups. -->
+    <Content Include="../docs/index.html" Link="wwwroot/play/index.html" TargetPath="wwwroot/play/index.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/demo2.html" Link="wwwroot/play/demo2.html" TargetPath="wwwroot/play/demo2.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/game.html" Link="wwwroot/play/game.html" TargetPath="wwwroot/play/game.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/about.html" Link="wwwroot/play/about.html" TargetPath="wwwroot/play/about.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/rules.html" Link="wwwroot/play/rules.html" TargetPath="wwwroot/play/rules.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/learn-pluck.html" Link="wwwroot/play/learn-pluck.html" TargetPath="wwwroot/play/learn-pluck.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/css/style.css" Link="wwwroot/play/css/style.css" TargetPath="wwwroot/play/css/style.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/css/arena.css" Link="wwwroot/play/css/arena.css" TargetPath="wwwroot/play/css/arena.css" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/images/logo.png" Link="wwwroot/play/images/logo.png" TargetPath="wwwroot/play/images/logo.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/js/demo2.js" Link="wwwroot/play/js/demo2.js" TargetPath="wwwroot/play/js/demo2.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/js/game.js" Link="wwwroot/play/js/game.js" TargetPath="wwwroot/play/js/game.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/js/game-stats.js" Link="wwwroot/play/js/game-stats.js" TargetPath="wwwroot/play/js/game-stats.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/js/game-session.js" Link="wwwroot/play/js/game-session.js" TargetPath="wwwroot/play/js/game-session.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../docs/js/game-sync.js" Link="wwwroot/play/js/game-sync.js" TargetPath="wwwroot/play/js/game-sync.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="tests/fixtures/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

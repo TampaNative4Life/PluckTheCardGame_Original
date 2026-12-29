@@ -1,3 +1,4 @@
+// Task 16 | Share existing session-cookie and same-origin validation with sync route.
 // Task 14 | Local-only registration, login, logout, identity and password change.
 // No ranking, match persistence, game timer or game-page integration.
 using System.Globalization;
@@ -32,7 +33,7 @@ internal static partial class AuthEndpoints
     private static IResult Error(int status,string code,string message)=>Results.Json(new{error=code,message},statusCode:status);
     private static AuthProblem Bad(string message)=>new(400,"invalid_input",message);
     private static AuthProblem Unauthorized()=>new(401,"invalid_credentials","Invalid username or password.");
-    private static bool SameOrigin(HttpRequest request) =>
+    internal static bool SameOrigin(HttpRequest request) =>
         request.Headers.TryGetValue("Origin",out var v) && v.Count==1 &&
         string.Equals(v[0],$"http://{request.Host}",StringComparison.OrdinalIgnoreCase);
     private static async Task<T> Body<T>(HttpContext ctx,CancellationToken ct) where T:class
@@ -84,7 +85,7 @@ internal static partial class AuthEndpoints
         return new(user,body.Email,body.FirstName,body.LastName,date,body.ZipCode);
     }
 
-    private static byte[]? SessionHash(HttpRequest request)
+    internal static byte[]? SessionHash(HttpRequest request)
     {
         if(!request.Cookies.TryGetValue(CookieName,out string? raw) || raw is not {Length:64}) return null;
         try { return SHA256.HashData(Convert.FromHexString(raw)); }

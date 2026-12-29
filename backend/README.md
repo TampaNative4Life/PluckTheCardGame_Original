@@ -125,3 +125,52 @@ sample counts, forced and choice play timing, plucks, trump decisions, and
 manual pauses. Human and AI seats remain separate; these local records are
 unranked. Permanent authenticated PlayerID association and automatic sync of
 the public GitHub Pages game are outside Task 15.
+
+
+## Task 16: authenticated local automatic synchronization
+
+Sign in on **http://127.0.0.1:5178/account.html**, then select Play Arena or
+Practice Pluck. The exact active docs are included in the local API publish
+output under `wwwroot/play`; the original public GitHub Pages layout and
+gameplay engines are unchanged. The local account must be authenticated
+before starting a new game. Existing guest/legacy sessions remain local and
+are not silently attributed to another account. Public GitHub Pages remains
+standalone; no external service, CORS permission, SQL port, operator key or
+credential was published. Public synchronized play needs a separately
+approved HTTPS same-origin deployment.
+
+The browser retains canonical v2 local archives in their existing keys.
+An independently keyed IndexedDB outbox stores a durable revision and exact
+payload, coalescing recent progress. A local owner marker is only a guard
+against account switching; SQL determines the real owner from the current
+session cookie. Completed hands, pause, match completion and abandonment
+queue nonblocking updates. Reload/online/focus and bounded retry recover
+pending records; a 409/422 stops that revision, retains local history and
+displays a rejection. A later valid journal may queue a new revision.
+No attempt can acknowledge a more recent revision accidentally. Guest
+records and the public static game do not transmit journals.
+
+`POST /api/v1/sync/matches` accepts an exact JSON envelope of
+`revision` (positive integer), `expectedPlayerId` (account-switch guard)
+and `journal` (v2 object). SQL independently resolves session validity
+and owner, invokes the existing v2 validator, rejects changed receipts,
+stale unseen revisions, other owners and regression of settled facts.
+In-progress records are validated and retained in **PluckSyncGames** with
+immutable hash receipts in **PluckSyncReceipts**. On completion/abandonment
+the original importer normalizes all canonical data into existing match,
+hand, trick, play and exchange tables atomically with the receipt. The
+server assigns only YOU's authenticated PlayerID; AI IDs remain NULL and
+RankEligible stays false. Ongoing Practice hand data is durable staging,
+not a completed match, and is normalized when the session is abandoned.
+There is no client authority to change rankings or founder status.
+
+Verify the backup, run `sql/Task16_Synchronization.sql` with SQLCMD
+`-v Apply16=0`, execute rollback-only fixtures, and only then
+`-v Apply16=1`. Publish with locked dependencies and use
+`Upgrade-Task16.ps1` with the exact verified manifest SHA256 in an elevated
+administrator window. It keeps the Task 15 service running until Tasks
+13–16 HTTP/Chromium integration gates pass, checks the founder/row
+baseline and restores the previous app if health or local assets fail.
+The new SQL objects are additive; foreign keys on the new table change
+referenced tables' metadata timestamps but no existing columns, indexes,
+constraints, modules or data. Rollback tests may advance identity sequences.
